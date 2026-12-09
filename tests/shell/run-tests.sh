@@ -600,7 +600,8 @@ eq "arm64 + gs201 安装退出 0" "$RC" 0
 eq "写入的配置与 gs201.json 一致" "same" "$(cmp -s "$INST/sdcard/Android/yc/uperf/uperf.json" "$MODULE/config/gs201.json" && echo same || echo diff)"
 eq "平台配置名已记录" "$(cat "$INST/data/adb/nanhe_ovo/device_config.txt")" gs201
 eq "分应用规则已就位" "same" "$(cmp -s "$INST/sdcard/Android/yc/uperf/perapp_powermode.txt" "$MODULE/config/perapp_powermode.txt" && echo same || echo diff)"
-eq "默认模式已写入" "$(cat "$INST/sdcard/Android/yc/uperf/cur_powermode.txt")" balance
+eq "默认模式已写入" "$(cat "$INST/sdcard/Android/yc/uperf/cur_powermode.txt")" performance
+eq "自动调频默认开启" "on" "$(cat "$INST/data/adb/nanhe_ovo/auto_tune")"
 eq "安装后移除平台配置目录" "no" "$([ -d "$INST/mod/config" ] && echo yes || echo no)"
 eq "ACE 跳过名单保留在模块根" "yes" "$([ -f "$INST/mod/thread_skip.list" ] && echo yes || echo no)"
 has "安装提示包含 WebUI 指引" "$OUT" "打开 WebUI"
@@ -1035,6 +1036,94 @@ eq "重新开启后无禁用标记" "no" "$([ -f "$RR/thread_disabled" ] && echo
 run_ctl status
 eq "重新开启后状态恢复运行中" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread"{print $3}')" "运行中"
 rm -f "$FAKE/appopt.running"
+
+printf '\n== v1.13.0 自动调频与防掉档 ==\n'
+GW="$MODULE/script/game_watch.sh"
+has "game_watch 读取自动调频开关" "$(cat "$GW")" 'auto_enabled()'
+has "game_watch 采样 CPU 负载" "$(cat "$GW")" 'cpu_load()'
+has "game_watch 采样 CPU 温度" "$(cat "$GW")" 'soc_temp()'
+has "灭屏需连续三拍才省电" "$(cat "$GW")" 'ASLEEP_CNT:-0}" -ge 3'
+has "自动档位默认性能" "$(cat "$GW")" 'printf performance'
+has "每拍重算目标档位" "$(cat "$GW")" 'WANT=$(choose_mode)'
+has "手动档位独立记录" "$(cat "$GW")" 'read_manual'
+hasnt "非游戏前台不再强制回 balance" "$(cat "$GW")" '&& printf powersave || printf balance'
+has "cpu_policy 兜底性能档" "$(cat "$MODULE/script/cpu_policy.sh")" 'valid_mode "$M" || M=performance'
+has "thermal_guard 兜底性能档" "$(cat "$MODULE/script/thermal_guard.sh")" '*) printf performance;; esac'
+has "initsvc 兜底性能档" "$(cat "$MODULE/script/initsvc.sh")" '*) GP_MODE=performance;; esac'
+has "thread_svc 兜底性能档" "$(cat "$MODULE/script/thread_svc.sh")" 'MODE=performance'
+has "libthread 兜底性能档" "$(cat "$MODULE/script/libthread.sh")" 'TG_MODE=performance'
+has "powercfg 支持 auto" "$(cat "$MODULE/script/powercfg_main.sh")" 'AUTO_FILE'
+has "WebUI 自动调频开关存在" "$(cat "$MODULE/webroot/index.html")" 'id="auto-switch"'
+has "WebUI 调用后端 auto 命令" "$(cat "$MODULE/webroot/core.js")" "action === 'auto'"
+has "WebUI 展示自动档位" "$(cat "$MODULE/webroot/app.js")" 'auto_level'
+
+run_ctl status
+eq "自动档位未采样时为 none" "none" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="auto_level"{print $3}')"
+rm -f "$RR/auto_tune" "$RR/manual_mode"
+run_ctl status
+eq "缺省时自动调频按开启上报" "on" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="auto"{print $3}')"
+run_ctl auto maybe
+[ "$RC" != 0 ] && ok "非法自动调频参数被拒绝" || bad "非法参数被接受"
+run_ctl auto off
+eq "关闭自动调频成功" "$RC" 0
+eq "自动调频已写 off" "off" "$(cat "$RR/auto_tune")"
+eq "关闭时锁定当前档位" "$(cat "$UP/cur_powermode.txt")" "$(cat "$RR/manual_mode")"
+run_ctl status
+eq "status 上报自动调频关闭" "off" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="auto"{print $3}')"
+run_ctl auto on
+eq "开启自动调频成功" "$RC" 0
+eq "自动调频已写 on" "on" "$(cat "$RR/auto_tune")"
+eq "开启后清除手动档位" "no" "$([ -f "$RR/manual_mode" ] && echo yes || echo no)"
+run_ctl mode fast
+eq "手动选档写入 manual_mode" "fast" "$(cat "$RR/manual_mode")"
+eq "手动选档关闭自动调频" "off" "$(cat "$RR/auto_tune")"
+run_ctl auto on
+run_ctl status
+eq "重新开启后 status 上报 on" "on" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="auto"{print $3}')"
+# game_watch 决策探针：在独立夹具里跑一次，确认自动档位默认落在 performance
+GWROOT=$WORK/gwprobe
+rm -rf "$GWROOT"; mkdir -p "$GWROOT/script" "$GWROOT/rt" "$GWROOT/sd" "$GWROOT/sys"
+cp "$MODULE/game.list" "$GWROOT/game.list"
+cp "$MODULE/script/libthread.sh" "$GWROOT/script/libthread.sh"
+sed -e "s#/data/adb/nanhe_ovo#$GWROOT/rt#g" \
+    -e "s#/sdcard#$GWROOT/sd#g" \
+    -e "s#/sys/#$GWROOT/sys/#g" \
+    "$MODULE/script/game_watch.sh" > "$GWROOT/script/game_watch.sh"
+chmod +x "$GWROOT/script/game_watch.sh"
+mkdir -p "$GWROOT/sd/Android/yc/uperf"
+printf 'balance\n' > "$GWROOT/sd/Android/yc/uperf/cur_powermode.txt"
+printf 'on\n' > "$GWROOT/rt/auto_tune"
+GW_PROBE=$(sh "$GWROOT/script/game_watch.sh" probe 2>&1)
+has "探针输出自动调频开启" "$GW_PROBE" 'auto=on'
+has "探针输出目标档位" "$GW_PROBE" 'want='
+eq "探针自动档默认 performance" "performance" "$(printf '%s\n' "$GW_PROBE" | sed -n 's/.*want=\([a-z]*\).*/\1/p')"
+printf 'off\n' > "$GWROOT/rt/auto_tune"
+printf 'crazy\n' > "$GWROOT/rt/manual_mode"
+GW_PROBE2=$(sh "$GWROOT/script/game_watch.sh" probe 2>&1)
+eq "自动调频关闭时保持手动档位" "crazy" "$(printf '%s\n' "$GW_PROBE2" | sed -n 's/.*want=\([a-z]*\).*/\1/p')"
+
+printf '\n== 内置游戏名单线程覆盖（v1.13.0） ==\n'
+GAME_COV=$(python3 - "$MODULE" <<'PY'
+import re, sys, pathlib
+m = pathlib.Path(sys.argv[1])
+games = [l.split('\t')[0].strip() for l in open(m / 'game.list', encoding='utf-8')
+         if l.strip() and not l.lstrip().startswith('#')]
+skip = {l.split('#')[0].strip() for l in open(m / 'thread_skip.list', encoding='utf-8')
+        if l.split('#')[0].strip()}
+bad = []
+for mode in ['powersave', 'balance', 'performance', 'fast', 'crazy']:
+    text = (m / 'appopt' / f'appopt_{mode}.conf').read_text(encoding='utf-8')
+    pkgs = set(re.findall(r'^([A-Za-z0-9_.]+)=e-core,p-core \{', text, flags=re.M))
+    miss = [g for g in games if g not in pkgs and g not in skip]
+    leak = [g for g in skip if g in pkgs]
+    if miss or leak:
+        bad.append((mode, miss, leak))
+print('ok' if not bad else bad)
+PY
+)
+eq "五档线程规则覆盖全部内置游戏且不含 ACE 名单" "ok" "$GAME_COV"
+has "补充块含 binder 隔离" "$(cat "$MODULE/appopt/appopt_fast.conf")" 'binder*=e-core'
+has "补充块含 UE 渲染线程" "$(cat "$MODULE/appopt/appopt_fast.conf")" 'RHIThread='
 
 ########################################
 # 汇总

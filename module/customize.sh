@@ -186,11 +186,20 @@ if [ ! -f "$USER_PATH/perapp_powermode.txt" ]; then
     cp -f "$MODPATH/config/perapp_powermode.txt" "$USER_PATH/perapp_powermode.txt" || abort "! 写入分应用规则失败"
 fi
 if [ ! -f "$USER_PATH/cur_powermode.txt" ]; then
-    printf '%s\n' balance >"$USER_PATH/cur_powermode.txt" || abort "! 写入默认模式失败"
+    printf '%s\n' performance >"$USER_PATH/cur_powermode.txt" || abort "! 写入默认模式失败"
 fi
 chmod 0644 "$USER_PATH/uperf.json" "$USER_PATH/perapp_powermode.txt" 2>/dev/null
 [ -f "$USER_PATH/cur_powermode.txt" ] && chmod 0644 "$USER_PATH/cur_powermode.txt" 2>/dev/null
 note "配置已写入 ${USER_PATH}"
+
+# --- 自动调频开关：默认开启，基线档位为性能档 ---
+# 只有显式写了 off 才关闭；WebUI 里手动选档会自动写 off 并锁定档位。
+mkdir -p /data/adb/nanhe_ovo || abort "! 无法创建 /data/adb/nanhe_ovo"
+if [ ! -f /data/adb/nanhe_ovo/auto_tune ]; then
+    printf 'on\n' >/data/adb/nanhe_ovo/auto_tune || abort "! 写入自动调频开关失败"
+    note "自动调频默认开启（亮屏非游戏默认性能档，按负载与温度动态调整）"
+fi
+chmod 0600 /data/adb/nanhe_ovo/auto_tune 2>/dev/null
 
 # --- WebUI 后端运行时目录 ---
 mkdir -p /data/adb/nanhe_ovo || abort "! 无法创建 /data/adb/nanhe_ovo"
@@ -220,6 +229,8 @@ rm -rf "$MODPATH/config"
 
 ui_print ""
 ui_print "* 安装完成，重启后 CPU 策略自动应用"
+ui_print "* 自动调频默认开启：亮屏非游戏默认性能档，负载高升极速，温度高逐级回落，确认灭屏才省电"
+ui_print "* 手动选档会锁定档位并关闭自动调频，可在 WebUI 首页重新打开"
 ui_print "* 打开 WebUI：KernelSU / APatch 管理器 → 模块 → 南何ovo → 打开 WebUI"
 ui_print "* Magisk 本体没有模块 WebUI，可用 KsuWebUIStandalone 等工具打开同一页面"
 ui_print "* 便携控制：sh /data/powercfg.sh balance"

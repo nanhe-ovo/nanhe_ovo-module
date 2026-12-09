@@ -22,7 +22,8 @@ tg_log() {
 
 read_mode() {
     M=$(cat "$MODE_FILE" 2>/dev/null)
-    case "$M" in powersave|balance|performance|fast|crazy) printf '%s' "$M";; *) printf balance;; esac
+    # 读不到有效模式时按性能档兜底，避免温控用 balance 曲线把上限压回去。
+    case "$M" in powersave|balance|performance|fast|crazy) printf '%s' "$M";; *) printf performance;; esac
 }
 
 # 温度统一成摄氏度：内核常见 45000（毫度）、4500（0.1 度）、450（0.1 度旧节点）。

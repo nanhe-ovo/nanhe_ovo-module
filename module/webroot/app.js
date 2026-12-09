@@ -85,6 +85,7 @@
     document.body.classList.toggle('busy', value);
     $('refresh').disabled = value || state.confirming;
     $('tune-switch').disabled = value || state.confirming || !state.live;
+    $('auto-switch').disabled = value || state.confirming || !state.live;
     $('thread-switch').disabled = value || state.confirming || !state.live;
     $('pin-switch').disabled = value || state.confirming || !state.live || !canPin();
     document.querySelectorAll('[data-write]').forEach(n => {
@@ -98,6 +99,8 @@
   function currentMode() { const info = state.status.info; return info.mode || ''; }
   function tuneOn() { return state.status.info.tune === '开启'; }
   function threadOn() { return state.status.info.thread_manage !== 'off'; }
+  // 自动调频：后端未上报时按开启处理（与 game_watch 的默认值一致）。
+  function autoOn() { return state.status.info.auto !== 'off'; }
 
   function demo() {
     state.live = false; state.demo = true;
@@ -320,13 +323,15 @@
         const extra = mode === 'crazy'
           ? '\n\n超频模式会把可写的 CPU 集群上限推到频率表最高档（表内最高，不超出厂上限，仍受内核/温控限制）；离开该模式会自动恢复本次开机的频率基线。'
           : '';
-        mutate('切换为' + info[0] + '模式？', '将立即调用后端设置全局模式：' + mode + '。' + extra, 'mode', [mode]);
+        const lock = '\n\n手动选档会锁定该档位并关闭「自动调频」，需要动态调频请在下方重新打开开关。';
+        mutate('切换为' + info[0] + '模式？', '将立即调用后端设置全局模式：' + mode + '。' + extra + lock, 'mode', [mode]);
       });
       grid.append(button);
     });
     if (!modes.length) grid.append(el('p', 'empty', '后端没有报告可用的性能模式，请检查策略配置。'));
-    $('mode-badge').textContent = (state.demo ? '演示 · ' : state.live ? '当前 · ' : '上次读取 · ') + modeName(currentMode());
+    $('mode-badge').textContent = (state.demo ? '演示 · ' : state.live ? '当前 · ' : '上次读取 · ') + modeName(currentMode()) + (autoOn() ? ' · 自动调频' : ' · 手动锁定');
     $('tune-switch').setAttribute('aria-checked', String(tuneOn()));
+    $('auto-switch').setAttribute('aria-checked', String(autoOn()));
     $('thread-switch').setAttribute('aria-checked', String(threadOn()));
   }
 
@@ -354,9 +359,10 @@
       device_config: '平台配置', version: '模块版本', mode: '当前模式', modes: '可用模式',
       policy: 'CPU 策略', tune: '系统调优', baseline: '频率基线', config: '配置文件',
       thread: '线程调度', thread_profile: '线程档位',
+      auto: '自动调频', auto_level: '自动档位',
       boot_id: '启动批次', service: '服务状态', backend: '后端',
     };
-    const order = ['mode', 'version', 'policy', 'thread', 'thread_profile', 'baseline', 'tune', 'device_config'];
+    const order = ['mode', 'auto', 'auto_level', 'version', 'policy', 'thread', 'thread_profile', 'baseline', 'tune', 'device_config'];
     Object.entries(state.status.info)
       .filter(([key]) => order.indexOf(key) >= 0)
       .sort((a, b) => (order.indexOf(a[0]) + 1 || 99) - (order.indexOf(b[0]) + 1 || 99))
@@ -365,6 +371,8 @@
         let text = value;
         if (key === 'mode') text = modeName(value);
         if (key === 'thread_profile') text = modeName(value);
+        if (key === 'auto') text = value === 'off' ? '关闭（手动锁定）' : '开启';
+        if (key === 'auto_level') text = value && value !== 'none' ? modeName(value) : '未采样';
         if (key === 'modes') text = state.status.modes.map(modeName).join(' · ') || '未报告';
         row.append(el('span', 'k', names[key] || key), el('span', 'v', text));
         info.append(row);
@@ -615,6 +623,14 @@
     mutate(next ? '开启系统调优？' : '关闭系统调优？',
       next ? '开机会执行厂商调度压平与温控进程处理，并应用自研 CPU 策略；下次开机生效。' : '开机会跳过厂商调度压平与温控处理，仍应用自研 CPU 策略；下次开机生效。',
       'tune', [next ? 'on' : 'off']);
+  });
+  $('auto-switch').addEventListener('click', () => {
+    const next = !autoOn();
+    mutate(next ? '开启自动调频？' : '关闭自动调频？',
+      next
+        ? '亮屏非游戏默认性能档；CPU 负载连续两拍 ≥70% 升极速，≥88℃ 封顶性能，≥95℃ 降均衡；确认灭屏 12 秒后才切省电。立即生效。'
+        : '锁定当前档位，前台切换不再自动改档；需要动态调频时重新打开。',
+      'auto', [next ? 'on' : 'off']);
   });
   $('thread-switch').addEventListener('click', () => {
     const next = !threadOn();

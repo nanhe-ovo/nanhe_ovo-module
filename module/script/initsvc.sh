@@ -51,7 +51,7 @@ fi
 
 # MTK Mali / 骁龙 kgsl 按当前模式设置真实 OPP 表内的 GPU 窗口。
 GP_MODE=$(cat "$USER_PATH/cur_powermode.txt" 2>/dev/null)
-case "$GP_MODE" in powersave|balance|performance|fast|crazy) ;; *) GP_MODE=balance;; esac
+case "$GP_MODE" in powersave|balance|performance|fast|crazy) ;; *) GP_MODE=performance;; esac
 sh "$SCRIPT_PATH/cpu_policy.sh" apply "$GP_MODE" >/dev/null 2>&1 ||
     echo "- CPU 策略应用失败：$GP_MODE（详见 /data/adb/nanhe_ovo/cpu_policy.log）"
 sh "$SCRIPT_PATH/ddr_profile.sh" "$GP_MODE"

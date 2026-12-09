@@ -32,6 +32,10 @@
       if (!['on', 'off'].includes(args[0])) throw new Error('拒绝无效的调优参数');
       return base + 'tune ' + args[0];
     }
+    if (action === 'auto' && args.length === 1) {
+      if (!['on', 'off'].includes(args[0])) throw new Error('拒绝无效的自动调频参数');
+      return base + 'auto ' + args[0];
+    }
     if (action === 'refresh_manage' && args.length === 1) {
       if (!['on', 'off'].includes(args[0])) throw new Error('拒绝无效的刷新率管理参数');
       return base + 'refresh_manage ' + args[0];

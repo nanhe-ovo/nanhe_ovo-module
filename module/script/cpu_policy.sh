@@ -94,7 +94,9 @@ valid_mode() {
 
 read_mode() {
     M=$(cat "$MODE_FILE" 2>/dev/null)
-    valid_mode "$M" || M=balance
+    # 模式文件被写坏时回退性能档：v1.12.0 以前回退 balance，表现为
+    # 「什么都没干就掉回均衡/省电」，这里统一按性能优先兜底。
+    valid_mode "$M" || M=performance
     printf '%s' "$M"
 }
 

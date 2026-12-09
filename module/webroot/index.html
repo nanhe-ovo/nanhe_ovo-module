@@ -38,6 +38,7 @@
         <article class="card info-card"><h2>运行状态</h2><dl id="system-info" class="kv-list"></dl></article>
         <div class="section-title"><h2>性能模式</h2><span>全局即时切换</span></div>
         <div id="mode-grid" class="mode-grid"></div>
+        <div class="switch-row"><div><h2>自动调频</h2><p>默认开启：亮屏非游戏默认性能档，CPU 负载连续两拍 ≥70% 升极速，≥88℃ 封顶性能，≥95℃ 降均衡，确认灭屏 12 秒后才省电。手动点选上方模式会锁定档位并自动关闭本开关。</p></div><button id="auto-switch" class="switch" type="button" role="switch" aria-checked="false" aria-label="自动调频开关" disabled></button></div>
         <div class="switch-row"><div><h2>系统调优</h2><p>开机会压掉厂商调度与温控进程；关闭后仍会应用自研 CPU 策略。改动下次开机生效。</p></div><button id="tune-switch" class="switch" type="button" role="switch" aria-checked="false" aria-label="系统调优开关" disabled></button></div>
         <div class="switch-row"><div><h2>线程调度</h2><p>AppOptR 线程引擎（SutoLiu，GPL-3.0）：档位跟随性能模式自动切换，应用页可为单个应用绑定线程预设。省电档收紧大核使用，超频档保核并固定渲染线程。</p></div><button id="thread-switch" class="switch" type="button" role="switch" aria-checked="false" aria-label="线程调度开关" disabled></button></div>
         <div class="section-title"><h2>运行快照</h2><a href="#frequency">管理频率 ↗</a></div>

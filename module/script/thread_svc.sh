@@ -18,7 +18,7 @@ done
 chmod 0755 "$MODDIR/bin/appopt/AppOpt" "$MODDIR/bin/appopt/AppOpt-ebpf" 2>/dev/null
 
 MODE=$(cat /sdcard/Android/yc/uperf/cur_powermode.txt 2>/dev/null)
-case "$MODE" in ''|*[!a-z0-9_]*) MODE=balance;; esac
+case "$MODE" in ''|*[!a-z0-9_]*) MODE=performance;; esac
 
 thread_gen_conf "$MODE"
 thread_start

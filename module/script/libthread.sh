@@ -96,7 +96,7 @@ thread_manage_state() {
 # 参数：档位名（powersave/balance/performance/fast/crazy，未知时回退 balance）。
 thread_gen_conf() { # $1: mode
     TG_MODE=$1
-    case "$TG_MODE" in ''|*[!a-z0-9_]*) TG_MODE=balance;; esac
+    case "$TG_MODE" in ''|*[!a-z0-9_]*) TG_MODE=performance;; esac
     TG_SRC=/data/adb/modules/nanhe_ovo/appopt/appopt_${TG_MODE}.conf
     [ -f "$TG_SRC" ] || TG_SRC=/data/adb/modules/nanhe_ovo/appopt/appopt_balance.conf
     [ -f "$TG_SRC" ] || return 1

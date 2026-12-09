@@ -28,6 +28,10 @@ LOG_FILE=/data/adb/nanhe_ovo/log.txt
 LOG_ONCE=/data/adb/nanhe_ovo/.log_once
 LOG_MAX=200
 TUNE_FLAG=/data/adb/nanhe_ovo/tune_disabled
+# 自动调频开关与手动档位记录：game_watch 读取这两个文件决定是否接管档位。
+AUTO_FILE=/data/adb/nanhe_ovo/auto_tune
+MANUAL_FILE=/data/adb/nanhe_ovo/manual_mode
+AUTO_LEVEL=/data/adb/nanhe_ovo/auto_level
 # 超频上限的两个写入口：标准 cpufreq 节点优先，MTK 用户上限接口兜底。
 # PPM 与旧版 cpufreq_limits 都按 "<cluster> <kHz>" 写；boost_ppm 记录写过的 cluster，
 # 恢复基线时按记录逐条写 0 释放，避免清掉系统自己下发的限制。
@@ -524,6 +528,12 @@ cmd_mode() {
     valid_mode "$CM_PREV" || CM_PREV=
     printf '%s\n' "$1" > "$WORK/text.new" || return 1
     commit_text "$UPERF/cur_powermode.txt" "$WORK/text.new" || return 1
+    # 手动选档即锁定：写 manual_mode 并关闭自动调频，避免 game_watch 把档位顶掉。
+    if [ ! -L "$MANUAL_FILE" ] && [ ! -L "$AUTO_FILE" ]; then
+        printf '%s\n' "$1" > "$MANUAL_FILE" 2>/dev/null || :
+        printf 'off\n' > "$AUTO_FILE" 2>/dev/null || :
+        log_write info auto "已锁定手动档位 $1，自动调频关闭"
+    fi
     if [ "$1" = crazy ]; then
         # cpu_policy 先把标准节点推到表内最高档；apply_crazy_boost 再处理
         # 厂商拒绝标准节点时的 MTK PPM / cpufreq_limits 兜底。
@@ -574,6 +584,33 @@ cmd_tune() {
         *) err 'invalid tune argument'; return 1 ;;
     esac
     printf 'ok\ttune\t%s\n' "$1"
+}
+# 自动调频：默认开启（文件缺失视为 on）。开启后 game_watch 按负载/温度在
+# performance / fast / balance 之间动态选档，只有确认灭屏才切省电。
+auto_state() {
+    AS=$(cat "$AUTO_FILE" 2>/dev/null)
+    case "$AS" in off) printf 'off';; *) printf 'on';; esac
+}
+cmd_auto() {
+    [ ! -L "$AUTO_FILE" ] && [ ! -L "$MANUAL_FILE" ] || { err 'auto state symlink refused'; return 1; }
+    case "$1" in
+        on)
+            printf 'on\n' > "$WORK/auto.new" || { err 'cannot stage auto state'; return 1; }
+            cat "$WORK/auto.new" > "$AUTO_FILE" || { err 'cannot enable auto tuning'; return 1; }
+            rm -f "$MANUAL_FILE" 2>/dev/null || :
+            log_write info auto '自动调频已开启：亮屏非游戏默认性能档，按负载与温度动态调整'
+            ;;
+        off)
+            printf 'off\n' > "$WORK/auto.new" || { err 'cannot stage auto state'; return 1; }
+            cat "$WORK/auto.new" > "$AUTO_FILE" || { err 'cannot disable auto tuning'; return 1; }
+            CM_NOW=$(cat "$UPERF/cur_powermode.txt" 2>/dev/null)
+            valid_mode "$CM_NOW" || CM_NOW=performance
+            printf '%s\n' "$CM_NOW" > "$MANUAL_FILE" 2>/dev/null || :
+            log_write info auto "自动调频已关闭，锁定当前档位 $CM_NOW"
+            ;;
+        *) err 'invalid auto argument'; return 1 ;;
+    esac
+    printf 'ok\tauto\t%s\n' "$1"
 }
 module_version() {
     MV=$(awk -F '=' '$1=="version"{print $2;exit}' "$MODULE/module.prop" 2>/dev/null)
@@ -1120,6 +1157,10 @@ cmd_status() {
     CM=$(cat "$UPERF/cur_powermode.txt" 2>/dev/null)
     valid_mode "$CM" || CM=unknown
     printf 'info\tmode\t%s\n' "$CM"
+    printf 'info\tauto\t%s\n' "$(auto_state)"
+    AL=$(cat "$AUTO_LEVEL" 2>/dev/null)
+    valid_mode "$AL" || AL=
+    printf 'info\tauto_level\t%s\n' "${AL:-none}"
     PM="$(config_presets)" || PM=
     printf 'info\tmodes\t%s\n' "$PM"
     printf 'info\tpolicy\t%s\n' "$(cpu_policy_state)"
@@ -1156,11 +1197,12 @@ cmd_status() {
 }
 
 # 在任何特权文件操作之前先校验参数数量与基本语法。
-[ "$#" -gt 0 ] || fail 'usage: control.sh status|apps|rules|threadrules|deviceinfo|logs|clearlog|logline LEVEL TAG MSG|restore|freq ID MIN MAX|rule PACKAGE MODE|threadrule PACKAGE PRESET|thread on|off|mode MODE|tune on|off|refresh HZ on|off|refresh_manage on|off'
+[ "$#" -gt 0 ] || fail 'usage: control.sh status|apps|rules|threadrules|deviceinfo|logs|clearlog|logline LEVEL TAG MSG|restore|freq ID MIN MAX|rule PACKAGE MODE|threadrule PACKAGE PRESET|thread on|off|mode MODE|auto on|off|tune on|off|refresh HZ on|off|refresh_manage on|off'
 CMD=$1; shift
 case "$CMD:$#" in
     status:0|restore:0|apps:0|rules:0|threadrules:0|deviceinfo:0|logs:0|clearlog:0) ;;
     thread:1) case "$1" in on|off) ;; *) fail 'invalid thread switch';; esac;;
+    auto:1|tune:1|refresh_manage:1) case "$1" in on|off) ;; *) fail 'invalid switch argument';; esac;;
     threadrule:2) valid_package "$1" || fail 'invalid package selector'
         valid_thread_preset "$2" || fail 'invalid thread preset';;
     logline:3) case "$1" in info|warn|error) ;; *) fail 'invalid log level';; esac
@@ -1171,7 +1213,6 @@ case "$CMD:$#" in
         is_freq "$2" && is_freq "$3" || fail 'invalid frequency';;
     rule:2) valid_package "$1" || fail 'invalid package selector'; [ "$2" = delete ] || valid_mode "$2" || fail 'invalid mode';;
     mode:1) valid_mode "$1" || fail 'invalid mode';;
-    tune:1|refresh_manage:1) case "$1" in on|off) ;; *) fail 'invalid switch argument';; esac;;
     refresh:2) is_uint "$1" || fail 'invalid refresh rate'
         case "$2" in on|off) ;; *) fail 'invalid pin argument';; esac;;
     *) fail 'invalid command or argument count';;
@@ -1185,7 +1226,7 @@ case "$CMD" in
     thread) cmd_thread "$@";; threadrule) cmd_threadrule "$@";;
     deviceinfo) cmd_deviceinfo;;
     logs) cmd_logs;; logline) cmd_logline "$@";; clearlog) cmd_clearlog;;
-    rule) cmd_rule "$@";; mode) cmd_mode "$@";; tune) cmd_tune "$@";; refresh) cmd_refresh "$@";;
+    rule) cmd_rule "$@";; mode) cmd_mode "$@";; tune) cmd_tune "$@";; auto) cmd_auto "$@";; refresh) cmd_refresh "$@";;
     refresh_manage) cmd_refresh_manage "$@";;
 esac
 RC=$?

@@ -1,5 +1,22 @@
 # 更新日志
 
+## v1.13.0（2026-12-09）
+
+针对「玩着玩着自动掉回省电/均衡」做防掉档改造，并新增默认开启的自动调频。v1.12.0 及以前 `game_watch.sh` 只在前台或亮灭屏变化时动作：前台不是游戏就回 `balance`、灭屏立刻 `powersave`，亮度节点瞬时读 0 或切到桌面/微信都会把手动选的档位顶掉；模式文件被写坏时各脚本还会回退 `balance`。
+
+- **自动调频（默认开启，基线性能档）**：`game_watch.sh` 新增 `cpu_load`（`/proc/stat` 两次采样差值算整机占用）与 `soc_temp`（CPU/SoC 热区，排除 GPU）；亮屏非游戏默认 `performance`，负载连续两拍 ≥70% 升 `fast`，≥88℃ 封顶 `performance`，≥95℃ 降 `balance`。
+- **每一拍重算目标档位**：主循环每拍计算 `WANT` 并与当前档位比对，不一致就应用，不再只在前台/亮灭屏变化时动作；两次自动切换之间至少隔两拍（`HOLD=2`），避免阈值附近来回抖。
+- **灭屏防误判**：灭屏需连续 3 次采样（12 秒）才切 `powersave`，瞬时亮度为 0 不再误切。
+- **手动选档即锁定**：`control.sh mode` 与 `powercfg_main.sh` 写 `manual_mode` 并把 `auto_tune` 置 `off`；自动调频关闭时非游戏前台保持手动档，不再被 `balance` 覆盖。新增 `control.sh auto on|off` 与 `status` 的 `auto` / `auto_level` 字段。
+- **兜底统一为性能档**：`cpu_policy.sh`、`thermal_guard.sh`、`initsvc.sh`、`thread_svc.sh`、`libthread.sh` 在模式缺失或非法时回退 `performance`；`powercfg_main.sh init` 与安装器默认档改为 `performance`，安装时写 `auto_tune=on`。
+- **线程覆盖补全**：`game.list` 全部游戏在五档 `appopt_*.conf` 中都有落位（Unity/UE 通用线程名 + `binder*` 隔离），共 46 个包级块；ACE 反作弊游戏（`thread_skip.list`）仍整包跳过，不做 cpuset/线程绑定。
+- **诊断入口**：`sh game_watch.sh probe` 打印一次 `screen/pkg/load/temp/auto/want/cur`，便于真机确认为什么掉档。
+- **WebUI**：首页新增「自动调频」开关，模式徽标显示「自动调频 / 手动锁定」，运行状态新增自动调频与自动档位两行。
+- **回归**：`tests/shell/run-tests.sh` 新增自动调频开关读写、手动锁定、非法参数拒绝、探针目标档位、五档线程覆盖与 ACE 名单隔离、兜底档位等断言；安装默认档断言改为 `performance`。
+- **版本**：`v1.13.0` / `202612091`。
+
+> 自动调频阈值（70% 负载 / 88℃ / 95℃ / 灭屏 12 秒）是通用取值，未按机型逐份校准；偏激进或偏保守时可在 WebUI 关闭自动调频并手动锁定档位。CPU7 的 `798000kHz` 异常仍需刷入后复测 `cpu_policy.log`。
+
 ## v1.12.0（2026-11-25）
 
 按 REDMI K Pad / 天玑 9400 / OS4.0.3.XAOCNXM 的 35m36s《三角洲行动》真机记录做性能优先修正。记录本身平均 132.6 FPS，但 1% Low 44.6、5% Low 70.7、Jank 550 次；`thermal_guard.log` 在游戏区间记录 43 次档位变化，档位 2 约 23.5 分钟、档位 3 约 10.1 分钟，94% 时间 CPU 被压在上限；`cpu_policy.log` 又显示 per-app 把三角洲切到 `fast`，用户选的 `crazy` 没有进游戏，CPU7 上限还偶发写失败。

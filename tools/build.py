@@ -10,9 +10,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 MODULE = ROOT / "module"
 DIST = ROOT / "dist"
-STAMP = (2026, 11, 25, 0, 0, 0)
-VERSION = "v1.12.0"
-BUILD = "20261125"
+STAMP = (2026, 12, 9, 0, 0, 0)
+VERSION = "v1.13.0"
+BUILD = "20261209"
 ZIP_NAME = f"nanhe_ovo-{VERSION}-{BUILD}.zip"
 SRC_NAME = f"nanhe_ovo-src-{VERSION}.zip"
 

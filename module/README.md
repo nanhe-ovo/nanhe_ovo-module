@@ -26,7 +26,7 @@ Magisk / KernelSU / APatch 通用的性能调度模块：**自研表驱动 CPU �
 ## 安装
 
 1. 设备需要 **arm64**（模块内 busybox 与 AppOptR 为 aarch64）。
-2. 管理器刷入 `nanhe_ovo-v1.13.1-20261210.zip`。
+2. 管理器刷入 `nanhe_ovo-v1.13.1-202612101.zip`。
 3. 重启后打开 WebUI：KernelSU / APatch → 模块 → 南何ovo → 打开 WebUI；Magisk 可用 KsuWebUIStandalone 打开 `/data/adb/modules/nanhe_ovo/webroot/index.html`。
 4. 升级用户会备份旧 `uperf.json`，并迁移旧版分应用规则：新模板为 94 款游戏 `fast`、三角洲与 CE `crazy`、`- powersave`、`* balance`，旧模板的 `* performance` 与 DFM `fast` 会被替换，自定义包名保留。
 

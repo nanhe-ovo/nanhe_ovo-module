@@ -4,7 +4,7 @@ Magisk / KernelSU / APatch 通用的 Android 性能调度模块。v1.11.0 起不
 
 - 版本：`v1.13.1`（versionCode `202612101`）
 - 模块 id：`nanhe_ovo`
-- 刷入包：`nanhe_ovo-v1.13.1-20261210.zip`（见 Release 页）
+- 刷入包：`nanhe_ovo-v1.13.1-202612101.zip`（见 Release 页）
 - 要求：**arm64** 设备；需要支持模块 WebUI 的管理器与 Root
 
 ## v1.13.1 切档不再依赖策略配置、185Hz 与游戏名单扩充
@@ -53,7 +53,7 @@ REDMI K Pad / 天玑 9400 的 35m36s《三角洲行动》记录里，游戏内�
 
 ## 安装
 
-1. 在管理器里刷入 `dist/nanhe_ovo-v1.13.1-20261210.zip`。
+1. 在管理器里刷入 `dist/nanhe_ovo-v1.13.1-202612101.zip`。
 2. 重启。
 3. KernelSU / APatch → 模块 → 南何ovo → 打开 WebUI；Magisk 可用 KsuWebUIStandalone 打开 `/data/adb/modules/nanhe_ovo/webroot/index.html`。
 

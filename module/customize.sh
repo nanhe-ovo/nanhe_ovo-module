@@ -147,6 +147,15 @@ if [ -f "$USER_PATH/uperf.json" ]; then
     cp -f "$USER_PATH/uperf.json" "$USER_PATH/uperf.json.bak" && note "已备份旧配置 uperf.json"
 fi
 cp -f "$SRC" "$USER_PATH/uperf.json" || abort "! 写入 ${USER_PATH}/uperf.json 失败"
+# 模块目录会在安装末尾删除 config/，这里留一份已知良好的副本：
+# /sdcard 上的 uperf.json 被其它模块覆盖、被系统清理或被手动改坏时，开机可自愈。
+# 副本只是自愈用的兜底，写不进去不阻断安装。
+if mkdir -p /data/adb/nanhe_ovo 2>/dev/null && cp -f "$SRC" /data/adb/nanhe_ovo/uperf.json 2>/dev/null; then
+    chmod 0600 /data/adb/nanhe_ovo/uperf.json 2>/dev/null
+    note "已留存配置副本 /data/adb/nanhe_ovo/uperf.json（配置损坏时开机自愈）"
+else
+    note "未能留存配置副本（不影响使用，仅失去开机自愈）"
+fi
 
 # 分应用规则迁移：旧模板是 14 款 performance + "* performance"，
 # 新模板是 48 款 fast + 三角洲 crazy + "- powersave" + "* balance"。

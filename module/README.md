@@ -3,7 +3,7 @@
 Magisk / KernelSU / APatch 通用的性能调度模块：**自研表驱动 CPU 策略 + AppOptR 线程调度 + Miuix 观感 WebUI**。v1.11.0 起不再内置或启动 uperf 二进制，CPU 配置继续保留在 JSON 中，构建时生成每簇频率上限表，运行期由 `cpu_policy.sh` 优先写标准 cpufreq 节点，失败时走 MTK PPM 用户上限。
 
 - 模块 ID：`nanhe_ovo`
-- 版本：`v1.13.0`（versionCode `202612091`）
+- 版本：`v1.13.1`（versionCode `202612101`）
 - CPU 策略：`script/cpu_policy.sh` + `cpu_profiles.tsv`
 - 线程引擎：AppOptR（GPL-3.0，SutoLiu）
 - 配置数据：Uperf-Game-Turbo 功耗模型（Apache-2.0，仅作 JSON 数据源）
@@ -11,6 +11,7 @@ Magisk / KernelSU / APatch 通用的性能调度模块：**自研表驱动 CPU �
 
 > v1.12.0 按性能优先重做温控：`fast/performance` 84/88/92/95℃、上限 90/80/70/55%，`crazy` 84/88/92/95℃、上限 95/88/78/60%；三角洲默认 crazy；CPU7 标准节点失败时自动走 MTK PPM。
 > v1.13.0 新增自动调频（默认开启、基线性能档）与防掉档：灭屏需连续 12 秒才省电，手动选档会锁定档位，模式文件异常时统一回退性能档。
+> v1.13.1 切档不再依赖策略配置：内置五档始终放行，`status` 上报 `config_state`，开机用 `/data/adb/nanhe_ovo/uperf.json` 副本自愈；刷新率档位以设备声明为准（含 185Hz）；内置游戏名单扩到 94 款。
 
 ## 工作方式
 
@@ -25,9 +26,9 @@ Magisk / KernelSU / APatch 通用的性能调度模块：**自研表驱动 CPU �
 ## 安装
 
 1. 设备需要 **arm64**（模块内 busybox 与 AppOptR 为 aarch64）。
-2. 管理器刷入 `nanhe_ovo-v1.13.0-20261209.zip`。
+2. 管理器刷入 `nanhe_ovo-v1.13.1-20261210.zip`。
 3. 重启后打开 WebUI：KernelSU / APatch → 模块 → 南何ovo → 打开 WebUI；Magisk 可用 KsuWebUIStandalone 打开 `/data/adb/modules/nanhe_ovo/webroot/index.html`。
-4. 升级用户会备份旧 `uperf.json`，并迁移旧版分应用规则：新模板为 46 款游戏 `fast`、三角洲与 CE `crazy`、`- powersave`、`* balance`，旧模板的 `* performance` 与 DFM `fast` 会被替换，自定义包名保留。
+4. 升级用户会备份旧 `uperf.json`，并迁移旧版分应用规则：新模板为 94 款游戏 `fast`、三角洲与 CE `crazy`、`- powersave`、`* balance`，旧模板的 `* performance` 与 DFM `fast` 会被替换，自定义包名保留。
 
 ## 面板能力
 

@@ -390,6 +390,31 @@ config_presets() {
     PS=$(config_scan "") || return 1
     printf '%s' "$PS" | sort -u | awk 'BEGIN{s=""} {s=s (s==""?"":" ") $0} END{printf "%s",s}'
 }
+# 模块内置的五个档位：真正驱动调度的是 cpu_profiles.tsv 与各 profile 脚本，
+# uperf.json 只是配置数据。v1.13.0 起内置档位始终可用，避免配置缺失/被其它模块
+# 覆盖时 WebUI 切档全部被拒（表现为「点不动」）。
+BUILTIN_MODES='powersave balance performance fast crazy'
+mode_allowed() {
+    valid_mode "$1" || return 1
+    case " $BUILTIN_MODES " in *" $1 "*) return 0;; esac
+    config_scan "$1" >/dev/null 2>&1
+}
+# ok / missing / invalid：给 WebUI 与日志一个明确结论，而不是只靠 presets 是否为空。
+config_state() {
+    [ -f "$UPERF/uperf.json" ] || { printf missing; return 0; }
+    if config_scan "" >/dev/null 2>&1 && [ -n "$(config_presets 2>/dev/null)" ]; then
+        printf ok
+    else
+        printf invalid
+    fi
+}
+# 可用模式 = 本地 presets ∪ 内置五档（去重，presets 顺序优先）。
+mode_list() {
+    ML_PS=$(config_presets 2>/dev/null) || ML_PS=
+    printf '%s\n' $ML_PS $BUILTIN_MODES |
+        awk 'NF && !seen[$1]++' | sort |
+        awk 'BEGIN{s=""} {s = s (s == "" ? "" : " ") $0} END{printf "%s", s}'
+}
 
 # 保持 inode 的写入：同目录暂存文件写完后再覆盖目标；配置仍可被外部工具原地更新。
 # 每次提交前都留一份私有回滚副本和持久 .bak。
@@ -427,7 +452,7 @@ commit_text() {
 cmd_rule() {
     valid_package "$1" || { err 'invalid package selector'; return 1; }
     if [ "$2" != delete ]; then
-        config_has_mode "$2" || { err 'mode absent from local strategy config presets'; return 1; }
+        mode_allowed "$2" || { err 'mode absent from local strategy config presets'; return 1; }
     fi
     RULES="$UPERF/perapp_powermode.txt"
     [ ! -L "$RULES" ] || { err 'rules symlink refused'; return 1; }
@@ -523,7 +548,11 @@ apply_crazy_boost() {
     return 0
 }
 cmd_mode() {
-    config_has_mode "$1" || { err 'mode absent from local strategy config presets'; return 1; }
+    mode_allowed "$1" || { err 'mode absent from local strategy config presets'; return 1; }
+    CM_STATE=$(config_state)
+    if [ "$CM_STATE" != ok ]; then
+        log_once policy-config warn config "策略配置 uperf.json $CM_STATE，已按内置五档放行切档；建议重刷模块或恢复配置"
+    fi
     CM_PREV=$(cat "$UPERF/cur_powermode.txt" 2>/dev/null)
     valid_mode "$CM_PREV" || CM_PREV=
     printf '%s\n' "$1" > "$WORK/text.new" || return 1
@@ -689,8 +718,9 @@ list_packages() {
 }
 
 # ---------------------------------------------------------------- 屏幕刷新率
-# 候选档位：30–240Hz 的常用档。设备未声明的档位由 UI 置灰，并由后端拒绝写入。
-REFRESH_TIERS='30 48 60 72 90 120 144 165 180 240'
+# 兜底候选档位：读不到设备档位表时使用。设备声明过的档位一律以设备为准，
+# 185Hz 这类非标准档位在 v1.13.1 之前会被这份白名单挡掉（UI 不显示、后端拒绝）。
+REFRESH_TIERS='30 48 60 72 90 120 144 165 180 185 240'
 REFRESH_TARGET="$RUNTIME_ROOT/refresh.txt"
 REFRESH_PIN="$RUNTIME_ROOT/refresh_pin"
 REFRESH_MANAGE="$RUNTIME_ROOT/refresh_manage"
@@ -747,17 +777,19 @@ refresh_table() {
 refresh_known() {
     if [ -n "$(refresh_table)" ]; then printf 1; else printf 0; fi
 }
-# 候选档位与设备声明值的交集。
-# 读不到设备档位表时返回全部候选档位：宁可让用户试一次被系统忽略，
-# 也不要因为一次 dump 解析失败就把整块刷新率调节禁用。
+# 设备声明的档位就是可用档位（升序）。读不到档位表时返回兜底候选：
+# 宁可让用户试一次被系统忽略，也不要因为一次 dump 解析失败就整块禁用。
 refresh_supported() {
     RSUP_TABLE=${1-$(refresh_table)}
     if [ -z "$RSUP_TABLE" ]; then printf '%s' "$REFRESH_TIERS"; return 0; fi
-    RSUP_OUT=
-    for RSUP_T in $REFRESH_TIERS; do
-        case " $RSUP_TABLE " in *" $RSUP_T "*) RSUP_OUT="$RSUP_OUT${RSUP_OUT:+ }$RSUP_T";; esac
-    done
-    printf '%s' "$RSUP_OUT"
+    printf '%s' "$RSUP_TABLE"
+}
+# UI 展示用：兜底候选 ∪ 设备声明值，升序去重；未支持的档位由 UI 置灰。
+refresh_tiers_all() {
+    RTA_TABLE=${1:-$(refresh_table)}
+    printf '%s\n' $REFRESH_TIERS $RTA_TABLE |
+        awk '$1 ~ /^[0-9]+$/ && $1 >= 20 && $1 <= 300 && !seen[$1]++ { print }' |
+        sort -n | awk 'BEGIN{s=""} {s = s (s == "" ? "" : " ") $0} END{printf "%s", s}'
 }
 refresh_current() {
     RC_HZ=$(dumpsys SurfaceFlinger 2>/dev/null |
@@ -844,6 +876,12 @@ cmd_refresh() {
         printf '%s\t%s\n' "${RH_OLD_PEAK:-null}" "${RH_OLD_MIN:-null}" > "$RH_ORIG" 2>/dev/null || :
     fi
     settings put system peak_refresh_rate "$RH_HZ" >/dev/null 2>&1 || { err 'cannot write peak_refresh_rate'; return 1; }
+    # 部分 ROM 只接受浮点写法（185.0）；整数回读不符时再试一次浮点，仍不符才判失败。
+    RH_READ=$(settings get system peak_refresh_rate 2>/dev/null)
+    case "$RH_READ" in ''|null) ;;
+        *) awk -v a="$RH_READ" -v b="$RH_HZ" 'BEGIN{exit !((a+0)==(b+0))}' ||
+            settings put system peak_refresh_rate "${RH_HZ}.0" >/dev/null 2>&1 || : ;;
+    esac
     if [ "$RH_PIN" = on ]; then
         settings put system min_refresh_rate "$RH_HZ" >/dev/null 2>&1 || {
             # 下限写不进去就把上限还原，避免留下「上限变了、下限没变」的中间态
@@ -861,6 +899,11 @@ cmd_refresh() {
         RH_READ_MIN=$(settings get system min_refresh_rate 2>/dev/null)
         case "$RH_READ_MIN" in ''|null) err 'min_refresh_rate readback failed'; return 1;; esac
         awk -v a="$RH_READ_MIN" -v b="$RH_HZ" 'BEGIN{exit !((a+0)==(b+0))}' || { err 'min_refresh_rate readback mismatch'; return 1; }
+    fi
+    # settings 写成功不等于系统真的切过去了：SurfaceFlinger 仍报旧值时只告警，不回滚。
+    RH_SF=$(refresh_current)
+    if [ -n "$RH_SF" ] && [ "$RH_SF" != "$RH_HZ" ]; then
+        log_write warn refresh "已写入 ${RH_HZ}Hz，但系统当前刷新率为 ${RH_SF}Hz：该档位可能未被系统接受"
     fi
     printf '%s\n' "$RH_HZ" > "$WORK/refresh.new" || { err 'cannot stage refresh target'; return 1; }
     cat "$WORK/refresh.new" > "$REFRESH_TARGET" || { err 'cannot save refresh target'; return 1; }
@@ -1161,8 +1204,8 @@ cmd_status() {
     AL=$(cat "$AUTO_LEVEL" 2>/dev/null)
     valid_mode "$AL" || AL=
     printf 'info\tauto_level\t%s\n' "${AL:-none}"
-    PM="$(config_presets)" || PM=
-    printf 'info\tmodes\t%s\n' "$PM"
+    printf 'info\tmodes\t%s\n' "$(mode_list)"
+    printf 'info\tconfig_state\t%s\n' "$(config_state)"
     printf 'info\tpolicy\t%s\n' "$(cpu_policy_state)"
     printf 'info\tthread\t%s\n' "$(thread_report)"
     printf 'info\tthread_manage\t%s\n' "$(thread_manage_state)"
@@ -1175,7 +1218,7 @@ cmd_status() {
     printf 'info\trefresh_target\t%s\n' "${RT_TARGET:-none}"
     printf 'info\trefresh_pin\t%s\n' "$(refresh_pin_state)"
     printf 'info\trefresh_manage\t%s\n' "$(refresh_manage_state)"
-    printf 'info\trefresh_tiers\t%s\n' "$REFRESH_TIERS"
+    printf 'info\trefresh_tiers\t%s\n' "$(refresh_tiers_all "$RT_TABLE")"
     printf 'info\trefresh_supported\t%s\n' "$RT_SUP"
     printf 'info\trefresh_known\t%s\n' "$([ -n "$RT_TABLE" ] && printf 1 || printf 0)"
     # SUSFS 兼容探测函数保留供后续适配，但 v1.6.0 不再读取、上报或告警。
@@ -1184,7 +1227,8 @@ cmd_status() {
     [ -n "$RT_TABLE" ] || log_once refresh-table warn refresh '未读到刷新率档位表：dumpsys display 与 SurfaceFlinger 都没有给出可用档位，已放开全部档位供尝试'
     [ -n "$RT_RATE" ] || log_once refresh-current warn refresh '读不到当前刷新率（SurfaceFlinger 与 peak_refresh_rate 都没有有效值）'
     [ "$BS" = 可用 ] || log_once baseline warn boot '本次开机没有生成频率基线，restore 将不可用'
-    [ -f "$UPERF/uperf.json" ] || log_once policy-config warn config '没有找到策略配置 uperf.json，模式与应用规则不可用'
+    CS_NOW=$(config_state)
+    [ "$CS_NOW" = ok ] || log_once policy-config warn config "策略配置 uperf.json $CS_NOW：已回退内置五档，WebUI 仍可切档；重刷模块可恢复配置" 
     while IFS="$(printf '\t')" read -r ST_ID ST_PATH ST_LABEL ST_UNIT; do
         load_device "$ST_ID" || continue
         ST_MIN=$(read_num "$DEVICE_PATH/$MIN_NODE") || ST_MIN=unknown

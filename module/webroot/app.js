@@ -42,8 +42,10 @@
     'info\trefresh_target\t120',
     'info\trefresh_pin\toff',
     'info\trefresh_manage\toff',
-    'info\trefresh_tiers\t30 48 60 72 90 120 144 165 180 240',
+    'info\trefresh_tiers\t30 48 60 72 90 120 144 165 180 185 240',
     'info\trefresh_supported\t60 90 120 144',
+    'info\tconfig\t/sdcard/Android/yc/uperf/uperf.json',
+    'info\tconfig_state\tok',
     'info\trefresh_known\t1',
     'device\tcpu-policy0\tCPU 策略 0\tkHz\t300000\t1800000\t1200000\t300000 600000 1200000 1800000',
     'device\tcpu-policy4\tCPU 策略 4\tkHz\t710400\t2800000\t1800000\t710400 1200000 1800000 2400000 2800000',
@@ -94,6 +96,8 @@
   }
   function connection(text) { $('connection-text').textContent = text; $('connection').classList.toggle('live', state.live); }
   function modeList() { return state.status.modes.length ? state.status.modes : C.FALLBACK_MODES; }
+  // 后端上报的策略配置状态：ok / missing / invalid
+  function configState() { return state.status.info.config_state || 'ok'; }
   function meta(mode) { return MODE_META[mode] || [mode, '策略自定义预设']; }
   function modeName(mode) { return mode ? meta(mode)[0] : '未设置'; }
   function currentMode() { const info = state.status.info; return info.mode || ''; }
@@ -225,7 +229,9 @@
   function refreshInfo() {
     const info = state.status.info;
     const tiers = C.numbers(info.refresh_tiers);
-    const supported = C.numbers(info.refresh_supported).filter(hz => !tiers.length || tiers.includes(hz));
+    // 后端 refresh_tiers 已是「兜底候选 ∪ 设备声明值」，refresh_supported 是设备真实支持的档位；
+    // 这里不再按前端白名单二次过滤，避免 185Hz 这类非标准档位被吃掉。
+    const supported = C.numbers(info.refresh_supported);
     const current = Number(info.refresh) > 0 ? Number(info.refresh) : null;
     const target = Number(info.refresh_target) > 0 ? Number(info.refresh_target) : null;
     // 后端读不到档位表时会放开全部档位（refresh_known=0），此时不能把界面整块禁用。
@@ -329,6 +335,15 @@
       grid.append(button);
     });
     if (!modes.length) grid.append(el('p', 'empty', '后端没有报告可用的性能模式，请检查策略配置。'));
+    const note = $('config-note');
+    const cs = configState();
+    if (cs === 'ok') { note.hidden = true; note.textContent = ''; }
+    else {
+      note.hidden = false;
+      note.textContent = cs === 'missing'
+        ? '未找到策略配置 uperf.json：已按内置五档放行切档，重刷模块可恢复配置。'
+        : '策略配置 uperf.json 无法解析（可能被其它模块覆盖或被改坏）：已按内置五档放行切档，重刷模块可恢复配置。';
+    }
     $('mode-badge').textContent = (state.demo ? '演示 · ' : state.live ? '当前 · ' : '上次读取 · ') + modeName(currentMode()) + (autoOn() ? ' · 自动调频' : ' · 手动锁定');
     $('tune-switch').setAttribute('aria-checked', String(tuneOn()));
     $('auto-switch').setAttribute('aria-checked', String(autoOn()));
@@ -360,9 +375,10 @@
       policy: 'CPU 策略', tune: '系统调优', baseline: '频率基线', config: '配置文件',
       thread: '线程调度', thread_profile: '线程档位',
       auto: '自动调频', auto_level: '自动档位',
+      config: '策略配置', config_state: '配置状态',
       boot_id: '启动批次', service: '服务状态', backend: '后端',
     };
-    const order = ['mode', 'auto', 'auto_level', 'version', 'policy', 'thread', 'thread_profile', 'baseline', 'tune', 'device_config'];
+    const order = ['mode', 'auto', 'auto_level', 'version', 'policy', 'thread', 'thread_profile', 'baseline', 'tune', 'device_config', 'config', 'config_state'];
     Object.entries(state.status.info)
       .filter(([key]) => order.indexOf(key) >= 0)
       .sort((a, b) => (order.indexOf(a[0]) + 1 || 99) - (order.indexOf(b[0]) + 1 || 99))
@@ -373,6 +389,7 @@
         if (key === 'thread_profile') text = modeName(value);
         if (key === 'auto') text = value === 'off' ? '关闭（手动锁定）' : '开启';
         if (key === 'auto_level') text = value && value !== 'none' ? modeName(value) : '未采样';
+        if (key === 'config_state') text = { ok: '正常', missing: '缺失', invalid: '无法解析' }[value] || value;
         if (key === 'modes') text = state.status.modes.map(modeName).join(' · ') || '未报告';
         row.append(el('span', 'k', names[key] || key), el('span', 'v', text));
         info.append(row);

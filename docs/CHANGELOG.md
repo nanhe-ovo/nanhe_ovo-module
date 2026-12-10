@@ -1,5 +1,19 @@
 # 更新日志
 
+## v1.13.1（2026-12-10）
+
+针对「WebUI 切档全部被后端拒（点不动）」与「185Hz 切不过去」，并按厂商联网核对扩充内置游戏名单。
+
+- **切档门禁改为内置五档 ∪ 本地 presets**：`control.sh` 新增 `BUILTIN_MODES` / `mode_allowed()` / `mode_list()` / `config_state()`；`cmd_mode` 与 `cmd_rule` 不再用 `config_has_mode` 把内置档位拒掉，非法模式名仍拒绝。根因是 `uperf.json` 缺失或非严格 JSON（无 root 级 `presets`、注释、尾逗号、BOM）时 `config_scan` 失败 → `info modes` 为空 → 前端回退硬编码五档 → 后端门禁拒绝每一次切档。
+- **配置状态可见**：`status` 新增 `info config_state`（`ok` / `missing` / `invalid`）；WebUI 首页在配置异常时显示提示，运行状态新增「策略配置 / 配置状态」两行，不再静默回退。
+- **开机自愈**：`customize.sh` 在 `/data/adb/nanhe_ovo/uperf.json` 留一份已知良好的副本（写不进去只提示，不阻断安装）；`initsvc.sh` 在登录就绪后校验 `/sdcard/Android/yc/uperf/uperf.json`，缺失、带 BOM 或没有 `presets` 时用副本重建并记日志。
+- **185Hz 修复**：`control.sh` 与 `refresh_apply.sh` 的候选档位补 185；`refresh_supported()` 由「硬编码 ∩ 设备声明」改为「设备声明即受支持」，新增 `refresh_tiers_all()`（兜底候选 ∪ 设备声明，升序去重）供 UI 展示；`cmd_refresh` 与 `apply_rate` 在整数回读不符时补写一次浮点（`185.0`），写成功后若 SurfaceFlinger 仍报旧值则记告警；前端 `refreshInfo()` 不再按前端白名单二次过滤。
+- **游戏名单扩充**：`game.list` 由 48 款扩到 94 款（腾讯、网易、米哈游/库洛国际服、叠纸、鹰角、悠星/Nexon/B站/Aniplex、巨人、莉莉丝、心动、灵犀、暴雪、EA、Krafton 系等），包名均按应用商店与官网联网核对；五档 `appopt_*.conf` 与 `perapp_powermode.txt` 同步补齐，ACE 游戏（`thread_skip.list`）仍整包跳过。新增 `tools/sync_game_rules.py`（幂等同步，`--check` 只报告缺口）。
+- **回归**：`tests/shell/run-tests.sh` 新增配置缺失/损坏仍可切档与 `config_state` 断言、185Hz 档位识别与写入断言、安装器配置副本与自愈顺序断言；刷新率档位断言由 10 档改为 11 档。
+- **版本**：`v1.13.1` / `202612101`。
+
+> 设备侧 `/sdcard/Android/yc/uperf/uperf.json` 的真实状态（缺失 / 被其它 Uperf 系模块覆盖 / 被手动改坏）仍建议刷入后用 `sh /data/adb/modules/nanhe_ovo/script/control.sh status | grep config` 复核；本版起即使配置坏掉也能正常切档，并在开机时自愈。
+
 ## v1.13.0（2026-12-09）
 
 针对「玩着玩着自动掉回省电/均衡」做防掉档改造，并新增默认开启的自动调频。v1.12.0 及以前 `game_watch.sh` 只在前台或亮灭屏变化时动作：前台不是游戏就回 `balance`、灭屏立刻 `powersave`，亮度节点瞬时读 0 或切到桌面/微信都会把手动选的档位顶掉；模式文件被写坏时各脚本还会回退 `balance`。

@@ -12,7 +12,8 @@ RROOT=/data/adb/nanhe_ovo
 TARGET=$RROOT/refresh.txt
 PIN=$RROOT/refresh_pin
 MANAGE=$RROOT/refresh_manage
-TIERS='30 48 60 72 90 120 144 165 180 240'
+# 兜底候选（读不到设备档位表时使用）；设备声明过的档位一律以设备为准，含 185Hz 这类非标准档
+TIERS='30 48 60 72 90 120 144 165 180 185 240'
 
 log() {
     echo "- refresh_apply: $*"
@@ -85,11 +86,7 @@ refresh_known() {
 refresh_supported() {
     RS_TABLE=${1-$(refresh_table)}
     if [ -z "$RS_TABLE" ]; then printf '%s' "$TIERS"; return 0; fi
-    RS_OUT=
-    for RS_T in $TIERS; do
-        case " $RS_TABLE " in *" $RS_T "*) RS_OUT="$RS_OUT${RS_OUT:+ }$RS_T";; esac
-    done
-    printf '%s' "$RS_OUT"
+    printf '%s' "$RS_TABLE"
 }
 refresh_current() {
     RC_HZ=$(dumpsys SurfaceFlinger 2>/dev/null |
@@ -116,6 +113,12 @@ apply_rate() {
     case "$AR_HZ" in ''|*[!0-9]*) return 1;; esac
     command -v settings >/dev/null 2>&1 || return 1
     settings put system peak_refresh_rate "$AR_HZ" >/dev/null 2>&1 || return 1
+    # 部分 ROM 只接受浮点写法（185.0）：整数回读不符时补写一次浮点
+    AR_FIRST=$(settings get system peak_refresh_rate 2>/dev/null)
+    case "$AR_FIRST" in ''|null) ;;
+        *) awk -v a="$AR_FIRST" -v b="$AR_HZ" 'BEGIN{exit !((a+0)==(b+0))}' ||
+            settings put system peak_refresh_rate "${AR_HZ}.0" >/dev/null 2>&1 || : ;;
+    esac
     if [ "$AR_PIN" = on ]; then
         settings put system min_refresh_rate "$AR_HZ" >/dev/null 2>&1 || {
             log "写入 min_refresh_rate=$AR_HZ 失败"

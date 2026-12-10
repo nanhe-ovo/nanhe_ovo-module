@@ -256,6 +256,39 @@ run_ctl mode balance
 eq "退出超频模式成功" "$RC" 0
 eq "退出后模式已恢复" "$(cat "$UP/cur_powermode.txt")" balance
 
+printf '\n== 策略配置缺失/损坏时仍可切档（v1.13.1） ==\n'
+CFG_KEEP="$FAKE/uperf.json.keep"
+cp "$UP/uperf.json" "$CFG_KEEP"
+run_ctl status
+eq "配置正常时上报 ok" "ok" "$(printf '%s\n' "$OUT" | awk -F'\t' '$1=="info"&&$2=="config_state"{print $3}')"
+rm -f "$UP/uperf.json"
+run_ctl status
+eq "配置缺失时上报 missing" "missing" "$(printf '%s\n' "$OUT" | awk -F'\t' '$1=="info"&&$2=="config_state"{print $3}')"
+eq "配置缺失时仍列出内置五档" "balance crazy fast performance powersave" "$(printf '%s\n' "$OUT" | awk -F'\t' '$1=="info"&&$2=="modes"{print $3}')"
+run_ctl mode performance
+eq "配置缺失时切档成功" "$RC" 0
+eq "配置缺失时模式已写入" "$(cat "$UP/cur_powermode.txt")" performance
+has "配置缺失时给出告警" "$(cat "$RR/log.txt" 2>/dev/null)" "uperf.json missing"
+run_ctl mode turbo
+[ "$RC" != 0 ] && ok "配置缺失时非法模式仍被拒绝" || bad "配置缺失时非法模式被接受"
+
+printf '%s\n' '{ "presets": ' > "$UP/uperf.json"
+run_ctl status
+eq "配置损坏时上报 invalid" "invalid" "$(printf '%s\n' "$OUT" | awk -F'\t' '$1=="info"&&$2=="config_state"{print $3}')"
+run_ctl mode fast
+eq "配置损坏时切档成功" "$RC" 0
+eq "配置损坏时模式已写入" "$(cat "$UP/cur_powermode.txt")" fast
+run_ctl rule com.example.other fast
+eq "配置损坏时新增规则成功" "$RC" 0
+has "配置损坏时规则已落盘" "$(cat "$UP/perapp_powermode.txt")" "com.example.other fast"
+
+cp "$CFG_KEEP" "$UP/uperf.json"
+rm -f "$CFG_KEEP"
+run_ctl status
+eq "恢复配置后回到 ok" "ok" "$(printf '%s\n' "$OUT" | awk -F'\t' '$1=="info"&&$2=="config_state"{print $3}')"
+run_ctl mode balance
+eq "恢复配置后回到 balance" "$(cat "$UP/cur_powermode.txt")" balance
+
 printf '\n== 分应用规则 ==\n'
 run_ctl rule com.example.game fast
 eq "新增规则成功" "$RC" 0
@@ -382,8 +415,8 @@ mv "$D/bin/pm.off" "$D/bin/pm"
 
 printf '\n== 屏幕刷新率（30–240Hz 档位与写入）==\n'
 run_ctl status
-eq "刷新率档位 10 个" "30 48 60 72 90 120 144 165 180 240" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="refresh_tiers"{print $3}')"
-eq "只保留设备声明过的档位" "60 120 144" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="refresh_supported"{print $3}')"
+eq "刷新率档位 11 个（含 185）" "30 48 60 72 90 120 144 165 180 185 240" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="refresh_tiers"{print $3}')"
+eq "受支持档位即设备声明的档位" "60 120 144" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="refresh_supported"{print $3}')"
 eq "当前刷新率来自 SurfaceFlinger" "120" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="refresh"{print $3}')"
 eq "尚未设置目标" "none" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="refresh_target"{print $3}')"
 eq "档位表来自设备 dump" "1" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="refresh_known"{print $3}')"
@@ -455,11 +488,27 @@ run_ctl refresh 144 on
 [ "$RC" != 0 ] && ok "设备没声明的档位仍被拒绝" || bad "未声明的档位被接受"
 rm -f "$D/dumpsys_variant"
 
+# 185Hz：v1.13.0 的硬编码白名单不含 185，UI 不显示、后端直接拒绝
+cat > "$D/dumpsys_variant" <<'VARIANT'
+DisplayDeviceInfo{"Built-in Screen": 1264 x 2780}
+  supportedModes [{id=1, fps=60.0}, {id=2, fps=120.0}, {id=3, fps=144.0}, {id=4, fps=185.0}]
+VARIANT
+run_ctl status
+eq "185Hz 出现在档位列表" "yes" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="refresh_tiers"{print $3}' | grep -qw 185 && echo yes || echo no)"
+eq "185Hz 被识别为受支持" "yes" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="refresh_supported"{print $3}' | grep -qw 185 && echo yes || echo no)"
+run_ctl refresh 185 on
+eq "写入 185Hz 成功" "$RC" 0
+eq "peak 已写入 185" "185" "$(sget peak_refresh_rate)"
+eq "下限已钉在 185" "185" "$(sget min_refresh_rate)"
+eq "目标已记录 185" "185" "$(cat "$RR/refresh.txt")"
+rm -f "$D/dumpsys_variant"
+printf '%s\n' 120 > "$RR/refresh.txt"
+
 # 读不到档位表（真机截图里的情形）：不能把全部档位都禁用，放开给用户尝试
 : > "$D/dumpsys_silent"
 run_ctl status
 eq "读不到档位表时 refresh_known=0" "0" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="refresh_known"{print $3}')"
-eq "读不到档位表时放开全部 10 档" "30 48 60 72 90 120 144 165 180 240" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="refresh_supported"{print $3}')"
+eq "读不到档位表时放开全部 11 档" "30 48 60 72 90 120 144 165 180 185 240" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="refresh_supported"{print $3}')"
 run_ctl refresh 240 on
 eq "未读到档位表时不拒绝写入" "$RC" 0
 eq "写入值按原样落盘" "$(sget peak_refresh_rate)" 240
@@ -598,6 +647,7 @@ make_install "$INST" gs201 arm64-v8a "$INST/mod"
 run_install
 eq "arm64 + gs201 安装退出 0" "$RC" 0
 eq "写入的配置与 gs201.json 一致" "same" "$(cmp -s "$INST/sdcard/Android/yc/uperf/uperf.json" "$MODULE/config/gs201.json" && echo same || echo diff)"
+eq "模块目录留有配置副本（开机自愈用）" "same" "$(cmp -s "$INST/data/adb/nanhe_ovo/uperf.json" "$MODULE/config/gs201.json" && echo same || echo diff)"
 eq "平台配置名已记录" "$(cat "$INST/data/adb/nanhe_ovo/device_config.txt")" gs201
 eq "分应用规则已就位" "same" "$(cmp -s "$INST/sdcard/Android/yc/uperf/perapp_powermode.txt" "$MODULE/config/perapp_powermode.txt" && echo same || echo diff)"
 eq "默认模式已写入" "$(cat "$INST/sdcard/Android/yc/uperf/cur_powermode.txt")" performance
@@ -904,6 +954,11 @@ has "CPU 策略 PPM 兜底" "$(cat "$MODULE/script/cpu_policy.sh")" 'ppm_write'
 has "CPU 策略 PPM 释放" "$(cat "$MODULE/script/cpu_policy.sh")" 'ppm_clear'
 has "三角洲默认 Crazy" "$(cat "$MODULE/config/perapp_powermode.txt")" 'com.tencent.tmgp.dfm crazy'
 has "ACE 跳过名单随包分发" "$(cat "$MODULE/thread_skip.list")" "com.tencent.tmgp.dfm"
+has "安装器留存配置副本" "$(cat "$MODULE/customize.sh")" "/data/adb/nanhe_ovo/uperf.json"
+has "开机自愈函数存在" "$(cat "$MODULE/script/initsvc.sh")" "heal_strategy_config() {"
+eq "自愈在登录就绪后执行" "yes" "$(awk '/^wait_until_login$/{w=NR} /^heal_strategy_config$/{h=NR} END{print (w && h && h > w) ? "yes" : "no"}' "$MODULE/script/initsvc.sh")"
+has "切档门禁改用内置五档并集" "$(cat "$MODULE/script/control.sh")" 'mode_allowed "$1"'
+has "刷新率候选含 185" "$(cat "$MODULE/script/control.sh")" "180 185 240"
 has "uninstall.sh 清理线程引擎" "$(cat "$MODULE/uninstall.sh")" "/dev/cpuset/nanhe_opt"
 has "NOTICE 标注 AppOptR 出处" "$(cat "$MODULE/NOTICE")" "gitee.com/sutoliu/AppOptR"
 

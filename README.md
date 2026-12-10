@@ -2,10 +2,21 @@
 
 Magisk / KernelSU / APatch 通用的 Android 性能调度模块。v1.11.0 起不再内置或启动 uperf 二进制：CPU 配置继续保存在 JSON 中，构建期生成 `cpu_profiles.tsv`，运行期由自研 `cpu_policy.sh` 优先写标准 cpufreq 节点，被厂商拒绝时走 MTK PPM 兜底；线程调度仍由 AppOptR 负责。
 
-- 版本：`v1.13.0`（versionCode `202612091`）
+- 版本：`v1.13.1`（versionCode `202612101`）
 - 模块 id：`nanhe_ovo`
-- 刷入包：`nanhe_ovo-v1.13.0-20261209.zip`（见 Release 页）
+- 刷入包：`nanhe_ovo-v1.13.1-20261210.zip`（见 Release 页）
 - 要求：**arm64** 设备；需要支持模块 WebUI 的管理器与 Root
+
+## v1.13.1 切档不再依赖策略配置、185Hz 与游戏名单扩充
+
+针对「WebUI 点档全部被后端拒绝」：v1.13.0 的 `control.sh` 用 `uperf.json` 的 `presets` 作为切档门禁，配置缺失或被其它模块改坏（非严格 JSON、无 root 级 `presets`、带 BOM）时，`info modes` 为空、前端回退硬编码五档，后端却把每一次切档都拒掉，表现为「点不动」。
+
+- **门禁改为内置五档 ∪ 本地 presets**：真正驱动调度的是 `cpu_profiles.tsv` 与各 profile 脚本，配置只是数据；内置五档始终放行，非法模式名仍被拒绝。
+- **状态与提示**：`status` 新增 `info config_state`（`ok` / `missing` / `invalid`），WebUI 首页在配置异常时给出提示，运行状态显示策略配置路径与状态，不再静默回退。
+- **开机自愈**：安装时在 `/data/adb/nanhe_ovo/uperf.json` 留一份已知良好的副本；开机登录就绪后 `initsvc.sh` 校验 `/sdcard/Android/yc/uperf/uperf.json`，缺失或不可解析就用副本重建。
+- **185Hz 修复**：刷新率候选与受支持档位不再用硬编码白名单求交集，改为「设备声明即受支持」（UI 档位为兜底候选 ∪ 设备声明）；整数写入回读不符时补写一次浮点（`185.0`），写成功后若 SurfaceFlinger 仍报旧值则记告警。
+- **游戏名单扩充**：`game.list` 从 48 款扩到 94 款，新增腾讯（无畏契约：源能行动、元梦之星、DNF 手游、逆战：未来、星之破晓、合金弹头：觉醒、宝可梦大集结、天涯明月刀）、网易（荒野行动、决战平安京、燕云十六声、率土之滨、梦幻西游手游、萤火突击、暗黑不朽）、叠纸/鹰角（无限暖暖、恋与深空、终末地）、米哈游/库洛国际服、悠星/Nexon/B站、巨人/莉莉丝/心动/灵犀及暴雪/EA/Krafton 系等；包名均按应用商店与官网联网核对，未核实的一律不写。五档线程规则与分应用规则同步补齐（ACE 游戏仍整包跳过）。
+- **可复现**：`python3 tools/sync_game_rules.py` 按 `game.list` 幂等同步五档 `appopt_*.conf` 与 `perapp_powermode.txt`，`--check` 只报告缺口。
 
 ## v1.13.0 自动调频、防掉档与线程覆盖
 
@@ -34,15 +45,15 @@ REDMI K Pad / 天玑 9400 的 35m36s《三角洲行动》记录里，游戏内�
 - **去除内嵌 Uperf**：删除 `bin/uperf` 与 `libuperf.sh`；`uperf.json` / `perapp_powermode.txt` 只作为配置数据保留，不再依赖 uperf 进程。
 - **自研表驱动 CPU 策略**：`tools/gen_cpu_profiles.py` 从 111 份 SoC 配置的 `powerModel` 与模式功率墙生成每簇上限表；`cpu_policy.sh` 选择不超过目标值的最高真实 OPP，优先写 `scaling_max_freq`，失败走 MTK PPM。`crazy` 的 0 表示运行期取 `cpuinfo_max_freq`。
 - **轻量前台调度**：`game_watch.sh` 每 4 秒扫 top-app cpuset 的 `/proc/<pid>/cmdline`，游戏进前台按 per-app 规则切模式（三角洲 `crazy`，其余默认 `fast`）；非游戏前台由自动调频接管（默认 `performance`），确认灭屏才 `powersave`；不再每 2 秒跑两次 `dumpsys`。
-- **分应用规则迁移**：覆盖升级时把旧版 `* performance` 模板合并为新模板（46 款游戏 `fast`、三角洲与 CE `crazy`、`- powersave`、`* balance`），保留自定义包名。
+- **分应用规则迁移**：覆盖升级时把旧版 `* performance` 模板合并为新模板（94 款游戏 `fast`、三角洲与 CE `crazy`、`- powersave`、`* balance`），保留自定义包名。
 - **温控基线重置**：模式切换时丢弃上一模式的旧上限，启动时重新应用当前模式，避免 `fast` 被旧基线夹住。
 - **WebUI**：底栏改为离底边 16px 的实色 Miuix 悬浮胶囊，当前页浅蓝高亮；移除液态玻璃、背景模糊、折射/色散/镜片滑动。页面纯本地，不联网。
 
-完整说明见 [`module/README.md`](module/README.md)，版本记录见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)，短公告见 [`docs/更新公告-v1.13.0.md`](docs/更新公告-v1.13.0.md)。
+完整说明见 [`module/README.md`](module/README.md)，版本记录见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)，短公告见 [`docs/更新公告-v1.13.1.md`](docs/更新公告-v1.13.1.md)。
 
 ## 安装
 
-1. 在管理器里刷入 `dist/nanhe_ovo-v1.13.0-20261209.zip`。
+1. 在管理器里刷入 `dist/nanhe_ovo-v1.13.1-20261210.zip`。
 2. 重启。
 3. KernelSU / APatch → 模块 → 南何ovo → 打开 WebUI；Magisk 可用 KsuWebUIStandalone 打开 `/data/adb/modules/nanhe_ovo/webroot/index.html`。
 

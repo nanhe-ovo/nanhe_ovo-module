@@ -35,7 +35,39 @@ write_entry /data/powercfg.sh
 write_entry /data/powercfg-base.sh
 cp -af "$SCRIPT_PATH/powercfg.json" /data/powercfg.json 2>/dev/null
 
+
+# --- 策略配置自愈 ---
+# /sdcard/Android/yc/uperf/uperf.json 被其它模块覆盖、被系统清理或被改坏（带 BOM、
+# 非严格 JSON、没有 root.presets）时，WebUI 切档会被后端拒绝。这里用安装时留下的
+# 副本重建，保证模式切换始终可用。
+heal_strategy_config() {
+    _cfg="$USER_PATH/uperf.json"
+    # sdcard 未挂载时不动作，避免在根分区造出空目录
+    [ -d /sdcard/Android ] && [ -e /storage/emulated/0 ] || return 0
+    _bak="/data/adb/nanhe_ovo/uperf.json"
+    [ -f "$_bak" ] && [ ! -L "$_bak" ] || return 0
+    _ok=0
+    if [ -s "$_cfg" ] && [ ! -L "$_cfg" ]; then
+        # 首个非空白字符必须是 {，且不能带 BOM；文件里要有 presets 键
+        if head -c 3 "$_cfg" 2>/dev/null | od -An -tx1 | tr -d ' \n' | grep -q '^efbbbf'; then
+            _ok=0
+        elif head -c 64 "$_cfg" 2>/dev/null | tr -d ' \t\r\n' | head -c 1 | grep -q '{'; then
+            grep -q '"presets"' "$_cfg" 2>/dev/null && _ok=1
+        fi
+    fi
+    [ "$_ok" = 1 ] && return 0
+    mkdir -p "$USER_PATH" 2>/dev/null || return 0
+    cp -f "$_bak" "$_cfg" 2>/dev/null || return 0
+    chmod 0644 "$_cfg" 2>/dev/null || :
+    echo "- 已用模块副本重建 uperf.json（原文件缺失或不可解析）"
+    [ -d /data/adb/nanhe_ovo ] && printf '%s\tinfo\tboot\t%s\n' \
+        "$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || printf '1970-01-01 00:00:00')" \
+        '已用模块副本重建 uperf.json（/sdcard 上的原文件缺失或不可解析）' >> /data/adb/nanhe_ovo/log.txt 2>/dev/null || :
+    return 0
+}
+
 wait_until_login
+heal_strategy_config
 
 if [ -f /data/adb/nanhe_ovo/tune_disabled ]; then
     echo "- 系统调优已关闭（WebUI 开关），仅应用自研 CPU 策略"

@@ -1,7 +1,7 @@
 {
   "version": "v1.14.0",
   "versionCode": 202612171,
-  "zipUrl": "https://github.com/nanhe-ovo/nanhe_ovo-module/releases/download/v1.14.0/nanhe_ovo-v1.14.0-202612171.zip",
+  "zipUrl": "https://github.com/nanhe-ovo/nanhe_ovo-module/releases/download/v1.14.0-202612171/nanhe_ovo-v1.14.0-202612171.zip",
   "changelog": "https://raw.githubusercontent.com/nanhe-ovo/nanhe_ovo-module/main/docs/CHANGELOG.md",
-  "srcZipUrl": "https://github.com/nanhe-ovo/nanhe_ovo-module/releases/download/v1.14.0/nanhe_ovo-src-v1.14.0.zip"
+  "srcZipUrl": "https://github.com/nanhe-ovo/nanhe_ovo-module/releases/download/v1.14.0-202612171/nanhe_ovo-src-v1.14.0.zip"
 }

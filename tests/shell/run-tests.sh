@@ -35,21 +35,22 @@ while IFS= read -r f; do
     if ! "$SH" -n "$f" 2>"$WORK/syntax.err"; then
         bad "语法 ${f#$ROOT/}：$(cat "$WORK/syntax.err")"; SYNTAX_FAIL=1
     fi
-done < <(find "$MODULE" -name '*.sh' -o -name 'customize.sh' -o -name 'service.sh' -o -name 'post-fs-data.sh' -o -name 'uninstall.sh' | sort)
-[ "$SYNTAX_FAIL" = 0 ] && ok "全部 shell 脚本语法通过"
+done < <(find "$MODULE" "$ROOT/thread-module" \( -name '*.sh' -o -name 'customize.sh' -o -name 'service.sh' -o -name 'post-fs-data.sh' -o -name 'uninstall.sh' \) | sort)
+[ "$SYNTAX_FAIL" = 0 ] && ok "全部 shell 脚本语法通过（主模块 + 独立线程模块）"
 
 # CSS 是 WebUI 的单点故障源：变量块少一个 } 就会让后续规则整体失效。
-CSS_BAL=$(python3 - "$MODULE/webroot/style.css" <<'PY'
+CSS_BAL=$(python3 - "$MODULE/webroot/style.css" "$ROOT/thread-module/webroot/style.css" <<'PY'
 import re, sys
-s = open(sys.argv[1], encoding='utf-8').read()
-s = re.sub(r'/\*.*?\*/', '', s, flags=re.S)
-s = re.sub(r'"(?:[^"\\]|\\.)*"', '""', s)
-s = re.sub(r"'(?:[^'\\]|\\.)*'", "''", s)
-left, right = s.count('{'), s.count('}')
-print('balanced' if left == right else f'{left}/{right}')
+for path in sys.argv[1:]:
+    s = open(path, encoding='utf-8').read()
+    s = re.sub(r'/\*.*?\*/', '', s, flags=re.S)
+    s = re.sub(r'"(?:[^"\\]|\\.)*"', '""', s)
+    s = re.sub(r"'(?:[^'\\]|\\.)*'", "''", s)
+    left, right = s.count('{'), s.count('}')
+    print('balanced' if left == right else f'{left}/{right}')
 PY
 )
-if [ "$CSS_BAL" = balanced ]; then ok "WebUI style.css 花括号闭合"; else bad "WebUI style.css 花括号不平衡（$CSS_BAL）"; fi
+if [ "$CSS_BAL" = "$(printf 'balanced\nbalanced')" ]; then ok "WebUI style.css 花括号闭合（主模块 + 独立线程模块）"; else bad "WebUI style.css 花括号不平衡（$CSS_BAL）"; fi
 
 for f in customize.sh service.sh post-fs-data.sh uninstall.sh bin/busybox/busybox script/control.sh script/initsvc.sh script/cpu_policy.sh; do
     [ -x "$MODULE/$f" ] || bad "缺少可执行位：$f"
@@ -110,8 +111,6 @@ make_fixture() {
         -e "s#/sdcard#$D/sdcard#g" \
         -e "s#/sys/#$D/sys/#g" \
         "$MODULE/script/cpu_policy.sh" > "$D/data/adb/modules/nanhe_ovo/script/cpu_policy.sh"
-    mkdir -p "$D/data/adb/modules/nanhe_ovo/config"
-    cp "$MODULE/thread_skip.list" "$D/data/adb/modules/nanhe_ovo/thread_skip.list"
     # 运行时
     mkdir -p "$D/data/adb/nanhe_ovo"
     printf '%s\n' sdm8g2 > "$D/data/adb/nanhe_ovo/device_config.txt"
@@ -125,7 +124,7 @@ make_fixture() {
     mkdir -p "$D/bin"
     printf '#!/bin/sh\necho 0\n' > "$D/bin/id"
     printf '#!/bin/sh\nif [ "$1" = "-c" ] && [ "$2" = "%%u" ]; then echo 0; exit 0; fi\nexec %s "$@"\n' "$REAL_STAT" > "$D/bin/stat"
-    printf '#!/bin/sh\nif [ "$1" = AppOpt ]; then\n if [ -f "%s/appopt.running" ]; then echo 7777; exit 0; fi\n exit 1\nfi\nif [ -f "%s/uperf.running" ]; then echo 4242; exit 0; fi\nexit 1\n' "$D" "$D" > "$D/bin/pidof"
+    printf '#!/bin/sh\nif [ -f "%s/uperf.running" ]; then echo 4242; exit 0; fi\nexit 1\n' "$D" > "$D/bin/pidof"
     printf '#!/bin/sh\nprintf "package:com.android.settings\\npackage:com.tencent.tmgp.sgame\\npackage:com.example.game\\njunk\\npackage:\\npackage:com.example.reader\\n"\n' > "$D/bin/pm"
     # 屏幕 / 机型信息相关的系统命令桩
     printf '#!/bin/sh\n[ -f "%s/dumpsys_silent" ] && exit 0\n[ -f "%s/dumpsys_variant" ] && { cat "%s/dumpsys_variant"; exit 0; }\ncase "$1" in\n display) printf "DisplayDeviceInfo{name=Built-in, supportedModes [{id=1, width=1880, height=3008, fps=60.000004}, {id=2, width=1880, height=3008, fps=120.0}, {id=3, width=1880, height=3008, fps=144.0}, {id=4, fps=480.0}]}\\n" ;;\n SurfaceFlinger) printf "Display 0: refresh-rate: 120.000000 Hz\\n" ;;\n battery) printf "Current Battery Service state:\\n  level: 82\\n  temperature: 350\\n  health: 2\\n  status: 2\\n  technology: Li-poly\\n" ;;\nesac\n' "$D" "$D" "$D" > "$D/bin/dumpsys"
@@ -162,42 +161,6 @@ make_fixture() {
         -e "s#/sys/#$D/sys/#g" \
         "$MODULE/script/gpu_profile.sh" > "$D/data/adb/modules/nanhe_ovo/script/gpu_profile.sh"
     chmod +x "$D/data/adb/modules/nanhe_ovo/script/gpu_profile.sh"
-    # 线程引擎封装库与开机服务副本：与后端同套路径替换
-    sed -e "s#/data/adb/modules/nanhe_ovo#$D/data/adb/modules/nanhe_ovo#g" \
-        -e "s#/data/adb/nanhe_ovo#$D/data/adb/nanhe_ovo#g" \
-        -e "s#/sdcard#$D/sdcard#g" \
-        -e "s#/sys/#$D/sys/#g" \
-        "$MODULE/script/libthread.sh" > "$D/data/adb/modules/nanhe_ovo/script/libthread.sh"
-    sed -e "s#/data/adb/modules/nanhe_ovo#$D/data/adb/modules/nanhe_ovo#g" \
-        -e "s#/data/adb/nanhe_ovo#$D/data/adb/nanhe_ovo#g" \
-        -e "s#/sys/#$D/sys/#g" \
-        "$MODULE/script/libtopo.sh" > "$D/data/adb/modules/nanhe_ovo/script/libtopo.sh"
-    sed -e "s#/data/adb/modules/nanhe_ovo#$D/data/adb/modules/nanhe_ovo#g" \
-        -e "s#/data/adb/nanhe_ovo#$D/data/adb/nanhe_ovo#g" \
-        -e "s#/sdcard#$D/sdcard#g" \
-        -e "s#/sys/#$D/sys/#g" \
-        "$MODULE/script/thread_svc.sh" > "$D/data/adb/modules/nanhe_ovo/script/thread_svc.sh"
-    chmod +x "$D/data/adb/modules/nanhe_ovo/script/libthread.sh" "$D/data/adb/modules/nanhe_ovo/script/libtopo.sh" "$D/data/adb/modules/nanhe_ovo/script/thread_svc.sh"
-    # 五档线程规则与许可证
-    mkdir -p "$D/data/adb/modules/nanhe_ovo/appopt"
-    cp "$MODULE"/appopt/appopt_*.conf "$D/data/adb/modules/nanhe_ovo/appopt/" 2>/dev/null
-    cp "$MODULE/appopt/LICENSE-GPL3.txt" "$D/data/adb/modules/nanhe_ovo/appopt/" 2>/dev/null
-    # AppOpt 桩：记录调用参数后退出（真机二进制不能在宿主机上执行）
-    mkdir -p "$D/data/adb/modules/nanhe_ovo/bin/appopt"
-    printf '#!/bin/sh\necho "$@" > "%s/appopt.invoked"\nexit 0\n' "$D" > "$D/data/adb/modules/nanhe_ovo/bin/appopt/AppOpt"
-    cp "$D/data/adb/modules/nanhe_ovo/bin/appopt/AppOpt" "$D/data/adb/modules/nanhe_ovo/bin/appopt/AppOpt-ebpf"
-    chmod +x "$D/data/adb/modules/nanhe_ovo/bin/appopt/"*
-    # crazy 档保核夹具：cpu0 簇 min=4 / max=6
-    mkdir -p "$D/sys/devices/system/cpu/cpu0/core_ctl"
-    printf '%s\n' 4 > "$D/sys/devices/system/cpu/cpu0/core_ctl/min_cpus"
-    printf '%s\n' 6 > "$D/sys/devices/system/cpu/cpu0/core_ctl/max_cpus"
-    # CPU 拓扑夹具：4+4 双簇（0-3 @1.8GHz / 4-7 @2.8GHz），验证语义核展开成数字掩码
-    mkdir -p "$D/sys/devices/system/cpu/cpufreq/policy0" "$D/sys/devices/system/cpu/cpufreq/policy4"
-    printf '%s\n' '0 1 2 3' > "$D/sys/devices/system/cpu/cpufreq/policy0/related_cpus"
-    printf '%s\n' 1800000 > "$D/sys/devices/system/cpu/cpufreq/policy0/cpuinfo_max_freq"
-    printf '%s\n' '4 5 6 7' > "$D/sys/devices/system/cpu/cpufreq/policy4/related_cpus"
-    printf '%s\n' 2800000 > "$D/sys/devices/system/cpu/cpufreq/policy4/cpuinfo_max_freq"
-    printf '%s\n' '0-7' > "$D/sys/devices/system/cpu/present"
     grep -q "PATH=$D/bin:$HOST_PATH" "$D/control.sh" ||
         bad "后端 PATH 行未被替换（control.sh 的内部 PATH 写法已变动，桩命令无法生效）"
     grep -q "sys/kernel/random/boot_id" "$D/control.sh" &&
@@ -617,10 +580,6 @@ make_install() {
     D=$1; plat=$2; abi=$3; MODP=$4
     rm -rf "$D"; mkdir -p "$D/bin"
     cp -a "$MODULE" "$MODP"
-    # AppOpt 真机二进制不能在宿主机执行：换成桩，只验证安装器校验逻辑
-    printf '#!/bin/sh\nexit 0\n' > "$MODP/bin/appopt/AppOpt"
-    cp "$MODP/bin/appopt/AppOpt" "$MODP/bin/appopt/AppOpt-ebpf"
-    chmod +x "$MODP/bin/appopt/AppOpt" "$MODP/bin/appopt/AppOpt-ebpf"
     sed -i \
         -e "s#/data/adb/nanhe_ovo#$D/data/adb/nanhe_ovo#g" \
         -e "s#/data/adb/modules#$D/data/adb/modules#g" \
@@ -653,7 +612,9 @@ eq "分应用规则已就位" "same" "$(cmp -s "$INST/sdcard/Android/yc/uperf/pe
 eq "默认模式已写入" "$(cat "$INST/sdcard/Android/yc/uperf/cur_powermode.txt")" performance
 eq "自动调频默认开启" "on" "$(cat "$INST/data/adb/nanhe_ovo/auto_tune")"
 eq "安装后移除平台配置目录" "no" "$([ -d "$INST/mod/config" ] && echo yes || echo no)"
-eq "ACE 跳过名单保留在模块根" "yes" "$([ -f "$INST/mod/thread_skip.list" ] && echo yes || echo no)"
+eq "安装包不再携带 ACE 跳过名单（已迁至线程模块）" "no" "$([ -e "$INST/mod/thread_skip.list" ] && echo yes || echo no)"
+eq "安装包不再携带 AppOpt 目录" "no" "$([ -e "$INST/mod/appopt" ] || [ -e "$INST/mod/bin/appopt" ] && echo yes || echo no)"
+has "安装提示指引另刷线程模块" "$OUT" "nanhe_ovo_thread"
 has "安装提示包含 WebUI 指引" "$OUT" "打开 WebUI"
 
 printf '\n'
@@ -712,10 +673,8 @@ has "提示安装包不完整" "$OUT" "安装包不完整"
 
 printf '\n'
 make_install "$INST" gs201 arm64-v8a "$INST/mod"
-rm -rf "$INST/mod/bin/appopt"
-run_install
-[ "$RC" != 0 ] && ok "缺少 AppOpt 引擎时拒绝安装" || bad "缺 AppOpt 仍安装"
-has "提示缺少线程引擎" "$OUT" "线程引擎"
+hasnt "主模块安装器不再校验 AppOpt" "$(cat "$MODULE/customize.sh")" 'bin/appopt/AppOpt'
+hasnt "主模块安装器不再校验 appopt 规则" "$(cat "$MODULE/customize.sh")" 'appopt_$p.conf'
 
 printf '\n'
 make_install "$INST" gs201 arm64-v8a "$INST/mod"
@@ -731,8 +690,7 @@ run_install
 eq "解包丢失可执行位仍安装成功" "$RC" 0
 eq "安装后 busybox 可执行" "yes" "$([ -x "$INST/mod/bin/busybox/busybox" ] && echo yes || echo no)"
 eq "安装后 CPU 策略脚本可执行" "yes" "$([ -x "$INST/mod/script/cpu_policy.sh" ] && echo yes || echo no)"
-eq "安装后线程引擎恢复 0755" "755" "$(stat -c %a "$INST/mod/bin/appopt/AppOpt")"
-eq "安装后线程引擎可执行" "yes" "$([ -x "$INST/mod/bin/appopt/AppOpt" ] && echo yes || echo no)"
+eq "安装后 WebUI 玻璃脚本就位" "yes" "$([ -s "$INST/mod/webroot/glass.js" ] && echo yes || echo no)"
 eq "安装后后端脚本可执行" "yes" "$([ -x "$INST/mod/script/control.sh" ] && echo yes || echo no)"
 
 printf '\n'
@@ -932,14 +890,17 @@ rm -f "$MALI/available_frequencies"
 GP_RUN performance
 eq "无 OPP 表时不构造频点" "300000000" "$(cat "$MALI/min_freq")"
 
-printf '\n== 线程引擎（v1.7.0，AppOptR GPL-3.0）==\n'
-[ -f "$MODULE/bin/appopt/AppOpt" ] && [ -s "$MODULE/bin/appopt/AppOpt" ] && ok "AppOpt 二进制已随模块分发" || bad "缺少 AppOpt 二进制"
-[ -f "$MODULE/bin/appopt/AppOpt-ebpf" ] && ok "AppOpt-ebpf 已随模块分发" || bad "缺少 AppOpt-ebpf"
-[ -f "$MODULE/appopt/LICENSE-GPL3.txt" ] && ok "GPL-3.0 许可证随包分发" || bad "缺少 GPL-3.0 许可证"
-for p in powersave balance performance fast crazy; do
-    [ -f "$MODULE/appopt/appopt_$p.conf" ] && ok "五档规则 $p 存在" || bad "缺少 appopt_$p.conf"
+printf '\n== 主模块不再内置线程引擎（v1.14.0）==\n'
+for f in bin/appopt appopt script/libthread.sh script/libtopo.sh script/thread_svc.sh thread_skip.list; do
+    [ ! -e "$MODULE/$f" ] && ok "主模块不含 $f" || bad "主模块仍携带 $f（应只存在于 thread-module/）"
 done
-has "service.sh 拉起线程服务" "$(cat "$MODULE/service.sh")" "thread_svc.sh"
+hasnt "control.sh 不再含线程命令" "$(cat "$MODULE/script/control.sh")" 'threadrule'
+hasnt "control.sh 不再引用 AppOpt" "$(cat "$MODULE/script/control.sh")" 'AppOpt'
+hasnt "service.sh 不再拉起线程服务" "$(cat "$MODULE/service.sh")" 'thread_svc'
+hasnt "game_watch.sh 不再引用 libthread" "$(cat "$MODULE/script/game_watch.sh")" 'libthread'
+hasnt "post-fs-data 不再授权 appopt" "$(cat "$MODULE/post-fs-data.sh")" 'appopt'
+hasnt "uninstall 不再清理 cpuset 分组" "$(cat "$MODULE/uninstall.sh")" 'cpuset/nanhe_opt'
+has "uninstall 备份手动添加包名" "$(cat "$MODULE/uninstall.sh")" 'custom_games.list'
 has "service.sh 拉起前台动态调度" "$(cat "$MODULE/service.sh")" "game_watch.sh"
 has "service.sh 拉起温控闸门" "$(cat "$MODULE/service.sh")" "thermal_guard.sh"
 has "性能优先温控起始 84℃" "$(cat "$MODULE/script/thermal_guard.sh")" '[ "$T" -ge 84 ]'
@@ -953,144 +914,101 @@ has "CPU 策略并发锁" "$(cat "$MODULE/script/cpu_policy.sh")" 'lock_acquire'
 has "CPU 策略 PPM 兜底" "$(cat "$MODULE/script/cpu_policy.sh")" 'ppm_write'
 has "CPU 策略 PPM 释放" "$(cat "$MODULE/script/cpu_policy.sh")" 'ppm_clear'
 has "三角洲默认 Crazy" "$(cat "$MODULE/config/perapp_powermode.txt")" 'com.tencent.tmgp.dfm crazy'
-has "ACE 跳过名单随包分发" "$(cat "$MODULE/thread_skip.list")" "com.tencent.tmgp.dfm"
 has "安装器留存配置副本" "$(cat "$MODULE/customize.sh")" "/data/adb/nanhe_ovo/uperf.json"
 has "开机自愈函数存在" "$(cat "$MODULE/script/initsvc.sh")" "heal_strategy_config() {"
 eq "自愈在登录就绪后执行" "yes" "$(awk '/^wait_until_login$/{w=NR} /^heal_strategy_config$/{h=NR} END{print (w && h && h > w) ? "yes" : "no"}' "$MODULE/script/initsvc.sh")"
 has "切档门禁改用内置五档并集" "$(cat "$MODULE/script/control.sh")" 'mode_allowed "$1"'
 has "刷新率候选含 185" "$(cat "$MODULE/script/control.sh")" "180 185 240"
-has "uninstall.sh 清理线程引擎" "$(cat "$MODULE/uninstall.sh")" "/dev/cpuset/nanhe_opt"
-has "NOTICE 标注 AppOptR 出处" "$(cat "$MODULE/NOTICE")" "gitee.com/sutoliu/AppOptR"
+has "NOTICE 说明线程引擎已拆分" "$(cat "$MODULE/NOTICE")" "nanhe_ovo_thread"
 
-THR="$RR/thread"
-: > "$FAKE/appopt.running"
+printf '\n== 总览上报独立线程模块状态（v1.14.0）==\n'
 run_ctl status
-eq "线程引擎默认运行中（开机服务拉起）" "运行中" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread"{print $3}')"
-eq "线程开关默认 on" "on" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread_manage"{print $3}')"
-eq "线程档位随当前模式" "balance" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread_profile"{print $3}')"
-rm -f "$FAKE/appopt.running"
-
-rm -f "$FAKE/appopt.invoked"
+eq "未装线程模块时上报未安装" "未安装" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread_module"{print $3}')"
+THMOD="$FAKE/data/adb/modules/nanhe_ovo_thread"
+mkdir -p "$THMOD"
+printf 'id=nanhe_ovo_thread\nversion=v1.0.0\n' > "$THMOD/module.prop"
+run_ctl status
+eq "线程模块已安装" "已安装" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread_module"{print $3}')"
+: > "$THMOD/disable"
+run_ctl status
+eq "线程模块被停用时提示未启用" "已安装（未启用）" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread_module"{print $3}')"
+rm -f "$THMOD/disable"
+: > "$THMOD/remove"
+run_ctl status
+eq "线程模块标记待卸载时提示未启用" "已安装（未启用）" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread_module"{print $3}')"
+rm -rf "$THMOD"
+run_ctl status
+eq "线程模块目录不存在时为未安装" "未安装" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread_module"{print $3}')"
+hasnt "status 不再含旧 thread 字段" "$OUT" "$(printf 'info\tthread\t')"
+hasnt "status 不再含 thread_manage" "$OUT" "thread_manage"
+hasnt "status 不再含 thread_profile" "$OUT" "thread_profile"
 run_ctl thread on
-eq "开启线程引擎退出 0" "$RC" 0
-eq "开启返回 ok" "ok	thread	on" "$OUT"
-eq "开启后无禁用标记" "no" "$([ -f "$RR/thread_disabled" ] && echo yes || echo no)"
-eq "active.conf 已生成" "yes" "$([ -f "$THR/active.conf" ] && echo yes || echo no)"
-has "档位规则并入 active.conf" "$(cat "$THR/active.conf")" "surfaceflinger=0-3,4-7"
-hasnt "active.conf 不再残留语义核名" "$(cat "$THR/active.conf")" "=hp-core"
-hasnt "active.conf 不再残留 e-core" "$(cat "$THR/active.conf")" "=e-core"
-hasnt "active.conf 不再残留 hp2-core" "$(cat "$THR/active.conf")" "=hp2-core"
-run_ctl mode fast
-has "fast 主线程展开为双大核" "$(cat "$THR/active.conf")" "UnityMain=6-7"
-has "fast 渲染线程展开为双大核" "$(cat "$THR/active.conf")" "RenderThread*=6-7"
-run_ctl mode balance
-i=0
-while [ ! -s "$FAKE/appopt.invoked" ] && [ "$i" -lt 20 ]; do i=$((i + 1)); sleep 0.1; done
-has "AppOpt 已被拉起" "$(cat "$FAKE/appopt.invoked" 2>/dev/null)" "-b nanhe_opt"
-has "AppOpt 参数指向 active.conf" "$(cat "$FAKE/appopt.invoked" 2>/dev/null)" "-c $THR/active.conf"
-run_ctl thread maybe
-[ "$RC" != 0 ] && ok "非法线程开关参数被拒绝" || bad "非法参数被接受"
-
-printf '\n== 线程规则（单应用绑定）==\n'
+[ "$RC" != 0 ] && ok "主模块不再接受 thread 命令" || bad "主模块仍接受 thread 命令"
 run_ctl threadrule com.example.game game
-eq "绑定游戏预设退出 0" "$RC" 0
-eq "绑定返回 ok" "ok	threadrule	com.example.game	game" "$OUT"
-has "块头标记已写入" "$(cat "$THR/user.conf")" "# nanhe_threadrule pkg=com.example.game preset=game"
-has "游戏主线程落在最高频核" "$(cat "$THR/user.conf")" "UnityMain=6-7"
-has "渲染线程落在大簇" "$(cat "$THR/user.conf")" "RenderThread*=4-7"
-has "worker 线程跨低簇与大簇" "$(cat "$THR/user.conf")" "Thread-*=0-3,4-7"
-hasnt "user.conf 不残留语义核名" "$(cat "$THR/user.conf")" "hp-core"
-eq "游戏预设无空掩码" "no" "$(grep -q '={\|= *{\|=$' "$THR/user.conf" && echo yes || echo no)"
-has "规则已并入 active.conf" "$(cat "$THR/active.conf")" "nanhe_threadrule pkg=com.example.game"
-run_ctl threadrules
-eq "threadrules 退出 0" "$RC" 0
-has "threadrules 返回块头" "$OUT" "# nanhe_threadrule pkg=com.example.game preset=game"
-run_ctl threadrule com.example.game ui
-eq "同一包更新预设" "$(grep -c 'nanhe_threadrule pkg=com.example.game' "$THR/user.conf")" 1
-has "预设已更新为 ui" "$(cat "$THR/user.conf")" "preset=ui"
-run_ctl threadrule com.example.game delete
-eq "解除绑定退出 0" "$RC" 0
-hasnt "块头已删除" "$(cat "$THR/user.conf")" "com.example.game"
-hasnt "active.conf 同步删除" "$(cat "$THR/active.conf")" "nanhe_threadrule pkg=com.example.game"
-run_ctl threadrule 'bad pkg' game
-[ "$RC" != 0 ] && ok "非法包名被拒绝" || bad "非法包名被接受"
-run_ctl threadrule com.example.game turbo
-[ "$RC" != 0 ] && ok "非法预设被拒绝" || bad "非法预设被接受"
-rm -f "$THR/user.conf"
-ln -s /tmp/not-here "$THR/user.conf"
-run_ctl threadrule com.example.game bg
-[ "$RC" != 0 ] && ok "user.conf 为符号链接时拒绝" || bad "符号链接未被拒绝"
-rm -f "$THR/user.conf"
-run_ctl threadrules
-eq "线程规则文件不存在时退出 0" "$RC" 0
-eq "空线程规则输出为空" "" "$OUT"
+[ "$RC" != 0 ] && ok "主模块不再接受 threadrule 命令" || bad "主模块仍接受 threadrule 命令"
 
-printf '\n== ACE 游戏跳过线程绑定 ==\n'
-run_ctl threadrule com.tencent.tmgp.dfm game
-eq "三角洲绑定返回成功" "$RC" 0
-has "三角洲返回 skipped" "$OUT" "ok	threadrule	com.tencent.tmgp.dfm	game	skipped"
-has "三角洲提示 ACE 原因" "$ERR" "ACE 反作弊"
-hasnt "三角洲未写入 user.conf" "$(cat "$THR/user.conf" 2>/dev/null)" "com.tencent.tmgp.dfm"
-hasnt "三角洲未写入 active.conf" "$(cat "$THR/active.conf" 2>/dev/null)" "com.tencent.tmgp.dfm"
-run_ctl threadrule com.tencent.tmgp.dfm delete
-eq "三角洲删除规则成功" "$RC" 0
-has "删除返回 ok" "$OUT" "ok	threadrule	com.tencent.tmgp.dfm	delete"
-
-printf '\n== 拓扑展开（空掩码回归）==\n'
-topo_case() { # $1=名称 $2="freq:cpus" 列表 $3=期望 "ALL|BG|REND|MAIN|SPIRE"
-    TT="$FAKE/topo-$1"
-    rm -rf "$TT"; mkdir -p "$TT/sys/devices/system/cpu/cpufreq"
-    _n=0
-    for _c in $2; do
-        _p="$TT/sys/devices/system/cpu/cpufreq/policy$_n"
-        mkdir -p "$_p"
-        printf '%s\n' "${_c#*:}" | tr ',' ' ' > "$_p/related_cpus"
-        printf '%s\n' "${_c%%:*}" > "$_p/cpuinfo_max_freq"
-        _n=$((_n + 1))
-    done
-    printf '%s\n' '0-7' > "$TT/sys/devices/system/cpu/present"
-    sed "s#/sys/#$TT/sys/#g" "$MODULE/script/libtopo.sh" > "$TT/libtopo.sh"
-    _res=$( TOPO_FILE="$TT/topo.txt"; . "$TT/libtopo.sh"; topo_init
-        printf '%s|%s|%s|%s|%s\n' "$TOPO_ALL" "$TOPO_BG" "$TOPO_REND" "$TOPO_MAIN" "$TOPO_SPIRE" )
-    eq "拓扑 $1 展开结果" "$3" "$_res"
-}
-# 4+4：渲染给高簇，主线程最后一颗，后台低簇
-topo_case 4p4 '1800000:0,1,2,3 2800000:4,5,6,7' '0-7|0-3|4-7|7|0'
-# 2+6（骁龙 8 Elite）：2 颗 Prime + 6 颗性能核，渲染不能只给 Prime
-topo_case 2p6 '2000000:0,1 3500000:2,3,4,5,6,7' '0-7|0-1|2-7|7|0'
-# 单簇（8 颗同频）：全部核心都在同一组，不能出现空集
-topo_case 1c '3000000:0,1,2,3,4,5,6,7' '0-7|0-3|0-7|0-7|0'
-# 1+3+4 三簇：渲染取中间簇
-topo_case 1p3p4 '1800000:0 2400000:1,2,3 3200000:4,5,6,7' '0-7|0|1-3|7|0'
-# 2+4+2：高簇只有 2 颗，标记为尖顶族（渲染改走中间簇）
-topo_case 2p4p2 '1800000:0,1 2400000:2,3,4,5 3200000:6,7' '0-7|0-1|2-5|7|1'
-
-printf '\n== crazy 档保核与线程档位联动 ==\n'
-run_ctl mode crazy
-eq "进入 crazy 后默认不保核（min_cpus 保持基线）" "$(cat "$FAKE/sys/devices/system/cpu/cpu0/core_ctl/min_cpus")" "4"
-eq "保核基线未写入（默认关闭）" "no" "$([ -f "$RR/corectl.aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.tsv" ] && echo yes || echo no)"
+printf '\n== 手动添加包名（v1.14.0）==\n'
+CUSTOM="$UP/custom_games.list"
+rm -f "$CUSTOM"
+run_ctl addpkg com.example.myplay 我的游戏
+eq "添加包名退出 0" "$RC" 0
+eq "添加返回 ok" "ok	addpkg	com.example.myplay	我的游戏" "$OUT"
+eq "写入 custom_games.list" "$(cat "$CUSTOM")" "com.example.myplay	我的游戏"
+run_ctl addpkg com.example.myplay2
+eq "只给包名时显示名回退包名" "ok	addpkg	com.example.myplay2	com.example.myplay2" "$OUT"
+INODE_C=$("$REAL_STAT" -c %i "$CUSTOM")
+run_ctl addpkg com.example.myplay 改过的名字
+eq "重复添加视为更新显示名" "$RC" 0
+eq "同一包只保留一行" 1 "$(grep -c '^com\.example\.myplay	' "$CUSTOM")"
+eq "显示名已更新" "$(awk -F'\t' '$1=="com.example.myplay"{print $2}' "$CUSTOM")" "改过的名字"
+eq "更新保持 inode（inotify 可用）" "$("$REAL_STAT" -c %i "$CUSTOM")" "$INODE_C"
+run_ctl addpkg com.example.multi ' 名字 带空格 '
+eq "显示名做文本清理" "ok	addpkg	com.example.multi	名字 带空格" "$OUT"
+run_ctl addpkg com.tencent.tmgp.sgame NewName
+[ "$RC" != 0 ] && ok "内置游戏名单已有时拒绝添加" || bad "内置游戏被重复添加"
+has "重复添加提示原因" "$ERR" "package already in builtin game list"
+run_ctl addpkg '*'
+[ "$RC" != 0 ] && ok "拒绝 * 选择器" || bad "接受了 * 选择器"
+run_ctl addpkg '-'
+[ "$RC" != 0 ] && ok "拒绝 - 选择器" || bad "接受了 - 选择器"
+run_ctl addpkg 'bad pkg'
+[ "$RC" != 0 ] && ok "拒绝非法包名" || bad "接受了非法包名"
+run_ctl addpkg
+[ "$RC" != 0 ] && ok "缺少参数被拒绝" || bad "缺参数被接受"
+run_ctl addpkg com.a.b c d
+[ "$RC" != 0 ] && ok "参数过多被拒绝" || bad "参数过多被接受"
+run_ctl apps
+has "apps 列出手动添加的包名" "$OUT" "$(printf 'com.example.myplay\t改过的名字\tcustom')"
+has "apps 列出手动添加的未安装包" "$OUT" "$(printf 'com.example.multi\t名字 带空格\tcustom')"
+has "自定义包仍带 custom 标记" "$OUT" "$(printf 'com.tencent.tmgp.sgame\t王者荣耀\tgame')"
+run_ctl addpkg com.example.notinstalled 不在设备上的游戏
+run_ctl apps
+has "未安装的自定义包也补进 apps" "$OUT" "$(printf 'com.example.notinstalled\t不在设备上的游戏\tcustom')"
+run_ctl rule com.example.myplay fast
+eq "自定义包可单独绑定调度策略" "$RC" 0
+has "自定义包规则已写入" "$(cat "$UP/perapp_powermode.txt")" 'com.example.myplay fast'
+run_ctl delpkg com.example.myplay
+eq "移除包名退出 0" "$RC" 0
+eq "移除返回 ok" "ok	delpkg	com.example.myplay" "$OUT"
+eq "移除后名单不再含该包" "0" "$(grep -c '^com\.example\.myplay	' "$CUSTOM")"
+has "移除后同前缀的其它自定义包保留" "$(cat "$CUSTOM")" "com.example.myplay2"
+run_ctl delpkg com.example.myplay
+[ "$RC" != 0 ] && ok "重复移除被拒绝" || bad "重复移除被接受"
+has "移除不存在提示原因" "$ERR" "package not in custom game list"
+run_ctl delpkg com.example.none
+[ "$RC" != 0 ] && ok "移除未添加的包被拒绝" || bad "移除了未添加的包"
+run_ctl apps
+eq "移除后 apps 不再列出该包" "0" "$(printf '%s\n' "$OUT" | grep -c '^com\.example\.myplay	')"
+rm -f "$CUSTOM"; ln -s /tmp/not-here "$CUSTOM"
+run_ctl addpkg com.example.x
+[ "$RC" != 0 ] && ok "custom_games.list 为符号链接时拒绝写入" || bad "符号链接未被拒绝"
+run_ctl delpkg com.example.x
+[ "$RC" != 0 ] && ok "custom_games.list 为符号链接时拒绝删除" || bad "符号链接删除未被拒绝"
+rm -f "$CUSTOM"
+run_ctl apps
+eq "无自定义名单时 apps 仍正常" "$RC" 0
 run_ctl status
-eq "线程档位随超频档切换" "crazy" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread_profile"{print $3}')"
-has "超频档渲染线程固定大核" "$(cat "$THR/active.conf")" "RenderThread*=7"
-run_ctl mode balance
-eq "退出 crazy 后恢复基线 min_cpus" "$(cat "$FAKE/sys/devices/system/cpu/cpu0/core_ctl/min_cpus")" "4"
-run_ctl status
-eq "线程档位随退出恢复 balance" "balance" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread_profile"{print $3}')"
-
-printf '\n== 线程总开关 ==\n'
-run_ctl thread off
-eq "关闭线程引擎退出 0" "$RC" 0
-eq "禁用标记已写入" "yes" "$([ -f "$RR/thread_disabled" ] && echo yes || echo no)"
-run_ctl status
-eq "关闭后状态为已关闭" "已关闭" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread"{print $3}')"
-eq "关闭后开关为 off" "off" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread_manage"{print $3}')"
-run_ctl thread on
-eq "重新开启退出 0" "$RC" 0
-eq "重新开启后无禁用标记" "no" "$([ -f "$RR/thread_disabled" ] && echo yes || echo no)"
-: > "$FAKE/appopt.running"
-run_ctl status
-eq "重新开启后状态恢复运行中" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="thread"{print $3}')" "运行中"
-rm -f "$FAKE/appopt.running"
+eq "自定义名单不影响模式上报" "balance" "$(printf '%s\n' "$OUT" | awk -F'\t' '$2=="mode"{print $3}')"
 
 printf '\n== v1.13.0 自动调频与防掉档 ==\n'
 GW="$MODULE/script/game_watch.sh"
@@ -1105,8 +1023,6 @@ hasnt "非游戏前台不再强制回 balance" "$(cat "$GW")" '&& printf powersa
 has "cpu_policy 兜底性能档" "$(cat "$MODULE/script/cpu_policy.sh")" 'valid_mode "$M" || M=performance'
 has "thermal_guard 兜底性能档" "$(cat "$MODULE/script/thermal_guard.sh")" '*) printf performance;; esac'
 has "initsvc 兜底性能档" "$(cat "$MODULE/script/initsvc.sh")" '*) GP_MODE=performance;; esac'
-has "thread_svc 兜底性能档" "$(cat "$MODULE/script/thread_svc.sh")" 'MODE=performance'
-has "libthread 兜底性能档" "$(cat "$MODULE/script/libthread.sh")" 'TG_MODE=performance'
 has "powercfg 支持 auto" "$(cat "$MODULE/script/powercfg_main.sh")" 'AUTO_FILE'
 has "WebUI 自动调频开关存在" "$(cat "$MODULE/webroot/index.html")" 'id="auto-switch"'
 has "WebUI 调用后端 auto 命令" "$(cat "$MODULE/webroot/core.js")" "action === 'auto'"
@@ -1139,7 +1055,6 @@ eq "重新开启后 status 上报 on" "on" "$(printf '%s\n' "$OUT" | awk -F'\t' 
 GWROOT=$WORK/gwprobe
 rm -rf "$GWROOT"; mkdir -p "$GWROOT/script" "$GWROOT/rt" "$GWROOT/sd" "$GWROOT/sys"
 cp "$MODULE/game.list" "$GWROOT/game.list"
-cp "$MODULE/script/libthread.sh" "$GWROOT/script/libthread.sh"
 sed -e "s#/data/adb/nanhe_ovo#$GWROOT/rt#g" \
     -e "s#/sdcard#$GWROOT/sd#g" \
     -e "s#/sys/#$GWROOT/sys/#g" \
@@ -1157,28 +1072,45 @@ printf 'crazy\n' > "$GWROOT/rt/manual_mode"
 GW_PROBE2=$(sh "$GWROOT/script/game_watch.sh" probe 2>&1)
 eq "自动调频关闭时保持手动档位" "crazy" "$(printf '%s\n' "$GW_PROBE2" | sed -n 's/.*want=\([a-z]*\).*/\1/p')"
 
-printf '\n== 内置游戏名单线程覆盖（v1.13.0） ==\n'
-GAME_COV=$(python3 - "$MODULE" <<'PY'
-import re, sys, pathlib
-m = pathlib.Path(sys.argv[1])
-games = [l.split('\t')[0].strip() for l in open(m / 'game.list', encoding='utf-8')
-         if l.strip() and not l.lstrip().startswith('#')]
-skip = {l.split('#')[0].strip() for l in open(m / 'thread_skip.list', encoding='utf-8')
-        if l.split('#')[0].strip()}
-bad = []
-for mode in ['powersave', 'balance', 'performance', 'fast', 'crazy']:
-    text = (m / 'appopt' / f'appopt_{mode}.conf').read_text(encoding='utf-8')
-    pkgs = set(re.findall(r'^([A-Za-z0-9_.]+)=e-core,p-core \{', text, flags=re.M))
-    miss = [g for g in games if g not in pkgs and g not in skip]
-    leak = [g for g in skip if g in pkgs]
-    if miss or leak:
-        bad.append((mode, miss, leak))
-print('ok' if not bad else bad)
+printf '\n== WebUI 液态玻璃底栏与手动添加包名（v1.14.0）==\n'
+WEB="$MODULE/webroot"
+for f in index.html style.css core.js app.js glass.js; do
+    [ -s "$WEB/$f" ] && ok "WebUI 含 $f" || bad "缺少 WebUI $f"
+done
+has "index.html 引入 glass.js" "$(cat "$WEB/index.html")" '<script src="glass.js" defer></script>'
+eq "index.html 引入顺序 core→app→glass" "ok" "$(python3 - "$WEB/index.html" <<'PY'
+import sys
+s = open(sys.argv[1], encoding='utf-8').read()
+a, b, c = s.find('core.js'), s.find('app.js'), s.find('glass.js')
+print('ok' if 0 <= a < b < c else 'bad')
 PY
-)
-eq "五档线程规则覆盖全部内置游戏且不含 ACE 名单" "ok" "$GAME_COV"
-has "补充块含 binder 隔离" "$(cat "$MODULE/appopt/appopt_fast.conf")" 'binder*=e-core'
-has "补充块含 UE 渲染线程" "$(cat "$MODULE/appopt/appopt_fast.conf")" 'RHIThread='
+)"
+has "index.html 有三档玻璃按钮 off" "$(cat "$WEB/index.html")" 'data-glass="off"'
+has "index.html 有三档玻璃按钮 standard" "$(cat "$WEB/index.html")" 'data-glass="standard"'
+has "index.html 有三档玻璃按钮 ultra" "$(cat "$WEB/index.html")" 'data-glass="ultra"'
+has "index.html 底栏含玻璃画布" "$(cat "$WEB/index.html")" 'id="dock-glass"'
+has "index.html 手动添加包名表单存在" "$(cat "$WEB/index.html")" 'id="pkg-add"'
+has "app.js 调用 addpkg" "$(cat "$WEB/app.js")" "'addpkg'"
+has "app.js 调用 delpkg" "$(cat "$WEB/app.js")" "'delpkg'"
+has "app.js 展示线程模块状态" "$(cat "$WEB/app.js")" "thread_module"
+hasnt "app.js 不再调用 threadrule" "$(cat "$WEB/app.js")" "'threadrule'"
+hasnt "core.js 不再暴露 thread 命令" "$(cat "$WEB/core.js")" "action === 'thread'"
+has "glass.js 移植 prism 着色器常量" "$(cat "$WEB/glass.js")" '2.39996322973'
+has "glass.js 三通道色散采样" "$(cat "$WEB/glass.js")" 'vec3(red.r, base.g, blue.b)'
+has "glass.js 读取 localStorage 档位" "$(cat "$WEB/glass.js")" "nanhe-glass"
+has "glass.js 提供 NanheGlass 接口" "$(cat "$WEB/glass.js")" 'NanheGlass'
+has "glass.js 快照使用 XMLSerializer" "$(cat "$WEB/glass.js")" 'XMLSerializer'
+has "glass.js 主路径用 XMLSerializer 序列化" "$(cat "$WEB/glass.js")" 'new XMLSerializer().serializeToString(clone)'
+has "style.css 含玻璃态底栏规则" "$(cat "$WEB/style.css")" '.bottom-nav[data-glass=ultra]'
+has "style.css 含 CSS 降级规则" "$(cat "$WEB/style.css")" 'data-glass-fallback'
+has "style.css 含手动添加包名表单样式" "$(cat "$WEB/style.css")" '.pkg-form'
+has "style.css 含三档分段控件样式" "$(cat "$WEB/style.css")" '.segmented'
+if command -v node >/dev/null 2>&1; then
+    if node --check "$WEB/glass.js" 2>"$WORK/glass.err"; then ok "glass.js 语法通过"; else bad "glass.js 语法错误：$(cat "$WORK/glass.err")"; fi
+    if node --check "$WEB/app.js" 2>"$WORK/app.err"; then ok "app.js 语法通过"; else bad "app.js 语法错误：$(cat "$WORK/app.err")"; fi
+else
+    skip "未找到 node，跳过 glass.js 语法检查"
+fi
 
 ########################################
 # 汇总

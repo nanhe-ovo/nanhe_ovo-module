@@ -11,6 +11,7 @@
     'info\tmode\tbalance',
     'info\tmodes\tpowersave balance performance fast',
     'info\tpolicy\t已接管（表驱动）',
+    'info\tthread_module\t未安装',
     'info\trefresh\t120',
     'info\trefresh_target\t120',
     'info\trefresh_pin\ton',
@@ -32,6 +33,7 @@
     'com.tencent.tmgp.sgame\t王者荣耀\tgame',
     'com.miHoYo.Yuanshen\t原神\tgame',
     'com.example.game\t示例游戏\tgame',
+    'com.example.myplay\t手动添加的示例游戏\tcustom',
     'com.android.settings\t设置\tapp',
     'com.example.reader\t示例阅读\tapp',
     'org.telegram.messenger\tTelegram\tapp',
@@ -94,6 +96,14 @@
         const stamp = new Date().toISOString().slice(0, 19).replace('T', ' ');
         window.NANHE_MOCK_LOGS.push(['log', stamp, level, tag, message].join('\t'));
         return reply(name, 0, 'ok\tlogline\n', '');
+      }
+      // 手动添加/移除包名：只回显 ok 行，不维护持久名单（预览够用）
+      if (tail.indexOf('addpkg ') === 0) {
+        const parts = tail.split(/\s+/);
+        return reply(name, 0, 'ok\taddpkg\t' + parts[1] + '\t' + (parts.slice(2).join(' ') || parts[1]) + '\n', '');
+      }
+      if (tail.indexOf('delpkg ') === 0) {
+        return reply(name, 0, 'ok\tdelpkg\t' + tail.split(/\s+/)[1] + '\n', '');
       }
       return reply(name, 0, 'ok\tpreview\n', '');
     },

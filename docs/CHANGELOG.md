@@ -1,5 +1,17 @@
 # 更新日志
 
+## v1.14.0（2026-12-17）
+
+按用户要求做四项改造：手动添加游戏包名、线程引擎拆为单独刷入的模块、底栏液态玻璃重写并改用用户提供的 prism_ui 源码、连同测试与构建门禁一起更新。
+
+- **手动添加包名**：`control.sh` 新增 `addpkg <包名> [显示名]` / `delpkg <包名>`，写入 `/sdcard/Android/yc/uperf/custom_games.list`（制表符分隔 `包名\t显示名`，保留 inode、写前 `.bak`、写后回读校验）；`game_names_index` 把自定义条目并入 `game_names.tsv`，`game_tag` 输出 `game | custom | app` 三类，`apps` / `rule` / `game_watch.sh` 对自定义包名按游戏规则生效；拒绝 `*`、`-`、非法包名，内置已有的包名拒绝重复添加，移除内置包名报错。WebUI「应用」页新增输入框（包名 + 可选显示名）与「移除」按钮，手动项带「手动添加」角标；`uninstall.sh` 卸载时备份到 `/sdcard/nanhe_ovo-custom_games.list`，`customize.sh` 重装时恢复。
+- **线程引擎移出主模块**：`bin/appopt/`（AppOptR、AppOpt-ebpf）、`appopt/appopt_{powersave,balance,performance,fast,crazy}.conf`、`appopt/LICENSE-GPL3.txt`、`thread_skip.list`、`script/libthread.sh`、`thread_svc.sh`、`libtopo.sh` 全部 `git mv` 到新建的 `thread-module/`（模块 id `nanhe_ovo_thread`，版本 `v1.0.0` / `202612171`，自带 `module.prop`、`customize.sh`、`service.sh`、`post-fs-data.sh`、`uninstall.sh`、`NOTICE`、`META-INF`）；主模块 `control.sh` / `service.sh` / `post-fs-data.sh` / `game_watch.sh` / `uninstall.sh` / `customize.sh` 移除全部线程调用，`status` 只新增 `info thread_module 已安装|已安装（未启用）|未安装`；主模块 WebUI 去掉线程开关与线程预设，总览显示线程模块状态。
+- **独立线程模块**：`thread-module/script/control.sh` 提供 `status|apps|threadrules|thread on|off|threadrule PKG PRESET`（PRESET ∈ `ui|game|bg|full|delete`），独立配置目录 `/data/adb/nanhe_ovo_thread`；`thread_svc.sh` 每 3 秒跟随主模块 `cur_powermode.txt` 重生成并热载 `active.conf`，首次安装沿用旧 `/data/adb/nanhe_ovo/thread/user.conf`；ACE 游戏仍整包跳过；`threadrule` 读主模块 `game.list` + `custom_games.list`（主模块缺失时用自带副本）。自带单页 Miuix WebUI（状态卡、线程总开关、应用列表与线程预设、ACE 说明、关于），构建产出 `nanhe_ovo_thread-v1.0.0-202612171.zip`。
+- **底栏液态玻璃重写**：新增 `module/webroot/glass.js`（约 700 行，外链以符合 CSP `script-src 'self'`），按 `南何ovo-液态玻璃源码.zip` 中 prism_ui 的 `shaders/liquid_glass.frag`、`navigation_dock.dart`、`app/prism_glass.dart`、`app/liquid_dock.dart` 逐段移植：WebGL1 三段 pass（全屏玻璃 FBO → 呈现 → 超清档抬起透镜），圆角 SDF、bevel 折射、Vogel 圆盘磨砂（16/32/64 抽样）、三通道色散、聚焦/非聚焦 rim 高光、暗线 `kLine=0.67`/`kLineCap=0.298`、端部阴影；背景为页面 DOM 的 SVG `foreignObject` 快照纹理；弹簧按 Flutter `SpringDescription` 换算后子步积分。三档「关闭 / 标准 / 超清」（`localStorage` 键 `nanhe-glass`，默认超清），「关于」页切换；超清档静止无滑块、按下或拖动出现抬起透镜胶囊并支持滑动切页；WebGL / 着色器 / 快照失败自动降级为 CSS `backdrop-filter` 玻璃；`window.NanheGlass = { refresh(), quality, debug() }`。
+- **测试**：`tests/core.test.cjs` 覆盖主模块 `addpkg/delpkg`（含拒绝用例、`parseApps` 的 `custom` 字段）与线程模块 `core.js`；`tests/shell/run-tests.sh` 新增「主模块不再内置线程引擎」门禁、「手动添加包名」、「总览上报独立线程模块状态」、「WebUI 液态玻璃底栏与手动添加包名」静态门禁，共 441 PASS；新增 `tests/shell/thread-tests.sh` 覆盖独立线程模块后端 / 拓扑 / ACE / 保核 / 安装器（198 PASS）；`tests/mock-bridge.js` 与 `tests/render.cjs` 同步。
+- **工具**：`tools/build.py` 重写为三包构建（主模块、线程模块、源码包）并增加线程拆分门禁；`tools/sync_game_rules.py` 与 `tools/tune_appopt_profiles.py` 路径改指 `thread-module/`；`game.list` 同步到 105 款（主模块与线程模块字节一致）。
+- **版本**：主模块 `v1.14.0` / `202612171`；线程模块 `v1.0.0` / `202612171`。
+
 ## v1.13.1（2026-12-10）
 
 针对「WebUI 切档全部被后端拒（点不动）」与「185Hz 切不过去」，并按厂商联网核对扩充内置游戏名单。

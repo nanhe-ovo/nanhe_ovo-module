@@ -35,9 +35,7 @@
     'info\tmode\tbalance',
     'info\tmodes\tpowersave balance performance fast crazy',
     'info\tpolicy\t已接管（表驱动）',
-    'info\tthread\t未运行',
-    'info\tthread_manage\ton',
-    'info\tthread_profile\tbalance',
+    'info\tthread_module\t未安装',
     'info\trefresh\t120',
     'info\trefresh_target\t120',
     'info\trefresh_pin\toff',
@@ -52,16 +50,6 @@
     'device\tgpu-0\tGPU 0（kgsl-3d0）\tHz\t200000000\t800000000\t400000000\t200000000 400000000 600000000 800000000',
   ].join('\n');
   const DEMO_RULES = '* balance\n- powersave\ncom.example.game performance';
-  // 演示用的线程规则：结构与后端 threadrules 输出一致（块头注释 + 规则块）。
-  const DEMO_THREAD = '# nanhe_threadrule pkg=com.example.game preset=game\ncom.example.game=p-core {\n\tUnityMain=hp2-core\n\tRenderThread*=p-core\n\tFAsyncLoading=e-core,p-core\n\tAudioTrack=e-core\n}\n';
-  // 线程预设展示文案；delete 为「不绑定」。
-  const THREAD_PRESETS = {
-    ui: ['界面', '渲染上大核，其余小中核'],
-    game: ['游戏', '主线程双大核，渲染跨大核，IO 隔离'],
-    bg: ['后台', '整包压小核省电'],
-    full: ['全核', '放开全部核心'],
-    delete: ['不绑定', '删除该应用的线程规则'],
-  };
   // 演示用的日志样例：结构与后端 logs 输出一致（log / 时间 / 级别 / 标签 / 正文）。
   const DEMO_LOGS = [
     ['2026-11-16 00:21:08', 'info', 'refresh', '已应用 120Hz（下限额on）'],
@@ -71,7 +59,7 @@
   const state = {
     live: false, demo: true, busy: false, confirming: false,
     status: C.parseStatus(DEMO), apps: [],
-    rules: C.parseRules(DEMO_RULES), threadrules: C.parseThreadRules(DEMO_THREAD), deviceInfo: [], logs: DEMO_LOGS.slice(), limit: 60,
+    rules: C.parseRules(DEMO_RULES), deviceInfo: [], logs: DEMO_LOGS.slice(), limit: 60,
     logged: Object.create(null),
   };
 
@@ -88,8 +76,10 @@
     $('refresh').disabled = value || state.confirming;
     $('tune-switch').disabled = value || state.confirming || !state.live;
     $('auto-switch').disabled = value || state.confirming || !state.live;
-    $('thread-switch').disabled = value || state.confirming || !state.live;
     $('pin-switch').disabled = value || state.confirming || !state.live || !canPin();
+    $('pkg-add').disabled = value || state.confirming || !state.live || !$('pkg-input').value.trim();
+    $('pkg-input').disabled = value || state.confirming || !state.live;
+    $('pkg-name').disabled = value || state.confirming || !state.live;
     document.querySelectorAll('[data-write]').forEach(n => {
       n.disabled = value || state.confirming || !state.live || n.dataset.unavailable === 'true';
     });
@@ -102,16 +92,14 @@
   function modeName(mode) { return mode ? meta(mode)[0] : '未设置'; }
   function currentMode() { const info = state.status.info; return info.mode || ''; }
   function tuneOn() { return state.status.info.tune === '开启'; }
-  function threadOn() { return state.status.info.thread_manage !== 'off'; }
   // 自动调频：后端未上报时按开启处理（与 game_watch 的默认值一致）。
   function autoOn() { return state.status.info.auto !== 'off'; }
 
   function demo() {
     state.live = false; state.demo = true;
     state.status = C.parseStatus(DEMO);
-    state.apps = C.parseApps('com.tencent.tmgp.sgame\t王者荣耀\tgame\ncom.miHoYo.Yuanshen\t原神\tgame\ncom.example.reader\t示例阅读\tapp');
+    state.apps = C.parseApps('com.tencent.tmgp.sgame\t王者荣耀\tgame\ncom.miHoYo.Yuanshen\t原神\tgame\ncom.example.myplay\t手动添加的示例游戏\tcustom\ncom.example.reader\t示例阅读\tapp');
     state.rules = C.parseRules(DEMO_RULES);
-    state.threadrules = C.parseThreadRules(DEMO_THREAD);
     state.deviceInfo = [];
     state.logs = DEMO_LOGS.slice();
     state.logged = Object.create(null);
@@ -148,19 +136,15 @@
     state.status = parsed;
     const warnings = status.stderr.trim() ? [status.stderr.trim()] : [];
 
-    let apps = null, rules = null, threadrules = null;
+    let apps = null, rules = null;
     try { apps = await C.exec(window, C.command('apps')); }
     catch (error) { warnings.push('应用清单读取失败：' + error.message); }
     try { rules = await C.exec(window, C.command('rules')); }
     catch (error) { warnings.push('分应用规则读取失败：' + error.message); }
-    try { threadrules = await C.exec(window, C.command('threadrules')); }
-    catch (error) { warnings.push('线程规则读取失败：' + error.message); }
     if (apps) { state.apps = C.parseApps(apps.stdout); if (apps.stderr.trim()) warnings.push(apps.stderr.trim()); }
     else state.apps = [];
     if (rules) { state.rules = C.parseRules(rules.stdout); if (rules.stderr.trim()) warnings.push(rules.stderr.trim()); }
     else state.rules = Object.create(null);
-    if (threadrules) { state.threadrules = C.parseThreadRules(threadrules.stdout); if (threadrules.stderr.trim()) warnings.push(threadrules.stderr.trim()); }
-    else state.threadrules = Object.create(null);
 
     let devinfo = null;
     try { devinfo = await C.exec(window, C.command('deviceinfo')); }
@@ -208,7 +192,7 @@
     let accepted = false;
     try { accepted = await confirmAction(title, description); }
     finally { state.confirming = false; setBusy(false); }
-    if (!accepted) return;
+    if (!accepted) return false;
     setBusy(true);
     let succeeded = false;
     try {
@@ -216,6 +200,7 @@
       succeeded = true;
       await readBackend();
       notice((action === 'tune' ? '开关已保存，重启后生效。' : '后端已执行，状态已重新读取。') + (result.stderr.trim() ? '\n后端提示：' + result.stderr.trim() : ''), false);
+      return true;
     } catch (error) {
       state.logSeq = (state.logSeq || 0) + 1;
       autoLog('action-fail-' + state.logSeq, 'error', action, '页面执行 ' + action + ' 失败：' + String(error.message).replace(/\n/g, ' / '));
@@ -223,6 +208,7 @@
       // 结果未知时暂停写入，直到下一次成功刷新。
       state.live = false;
       connection('写入已暂停 · 请刷新核实真实状态');
+      return false;
     } finally { render(); setBusy(false); }
   }
 
@@ -347,7 +333,6 @@
     $('mode-badge').textContent = (state.demo ? '演示 · ' : state.live ? '当前 · ' : '上次读取 · ') + modeName(currentMode()) + (autoOn() ? ' · 自动调频' : ' · 手动锁定');
     $('tune-switch').setAttribute('aria-checked', String(tuneOn()));
     $('auto-switch').setAttribute('aria-checked', String(autoOn()));
-    $('thread-switch').setAttribute('aria-checked', String(threadOn()));
   }
 
   function renderSummary() {
@@ -373,12 +358,12 @@
     const names = {
       device_config: '平台配置', version: '模块版本', mode: '当前模式', modes: '可用模式',
       policy: 'CPU 策略', tune: '系统调优', baseline: '频率基线', config: '配置文件',
-      thread: '线程调度', thread_profile: '线程档位',
+      thread_module: '线程模块',
       auto: '自动调频', auto_level: '自动档位',
       config: '策略配置', config_state: '配置状态',
       boot_id: '启动批次', service: '服务状态', backend: '后端',
     };
-    const order = ['mode', 'auto', 'auto_level', 'version', 'policy', 'thread', 'thread_profile', 'baseline', 'tune', 'device_config', 'config', 'config_state'];
+    const order = ['mode', 'auto', 'auto_level', 'version', 'policy', 'thread_module', 'baseline', 'tune', 'device_config', 'config', 'config_state'];
     Object.entries(state.status.info)
       .filter(([key]) => order.indexOf(key) >= 0)
       .sort((a, b) => (order.indexOf(a[0]) + 1 || 99) - (order.indexOf(b[0]) + 1 || 99))
@@ -386,7 +371,7 @@
         const row = el('div', 'kv');
         let text = value;
         if (key === 'mode') text = modeName(value);
-        if (key === 'thread_profile') text = modeName(value);
+        if (key === 'thread_module') text = value === '未安装' ? '未安装（需另刷「南何ovo · 线程」）' : value;
         if (key === 'auto') text = value === 'off' ? '关闭（手动锁定）' : '开启';
         if (key === 'auto_level') text = value && value !== 'none' ? modeName(value) : '未采样';
         if (key === 'config_state') text = { ok: '正常', missing: '缺失', invalid: '无法解析' }[value] || value;
@@ -456,7 +441,7 @@
     if (!state.status.devices.length) holder.append(el('p', 'empty', '没有可管理的频率节点。'));
   }
 
-  function ruleRow(pkg, game, name) {
+  function ruleRow(pkg, game, name, custom) {
     const special = pkg === '*' || pkg === '-';
     const row = el('div', 'rule-row');
     const heading = el('div', 'rule-title');
@@ -465,11 +450,20 @@
     const strong = el('strong', '', label);
     text.append(strong);
     if (!special && name && name !== pkg) text.append(el('small', 'rule-pkg', pkg));
-    if (game) text.append(el('small', 'rule-tag', '游戏'));
+    if (game && !custom) text.append(el('small', 'rule-tag', '游戏'));
+    if (custom) text.append(el('small', 'rule-tag rule-tag-custom', '手动添加'));
     text.append(
       el('small', '', '当前：' + (state.rules[pkg] ? modeName(state.rules[pkg]) : '未设置（跟随默认）'))
     );
     heading.append(el('span', 'app-avatar', special ? pkg : String(label).slice(0, 1).toUpperCase()), text);
+    if (custom) {
+      const unlist = el('button', 'rule-remove', '移出名单');
+      unlist.type = 'button'; unlist.dataset.write = '';
+      unlist.setAttribute('aria-label', '把 ' + pkg + ' 移出手动添加的游戏名单');
+      unlist.addEventListener('click', () => mutate('移出游戏名单？',
+        pkg + '\n将从手动添加的游戏名单（custom_games.list）移除，之后不再按游戏处理。\n已保存的分应用调度规则不会被删除。', 'delpkg', [pkg]));
+      heading.append(unlist);
+    }
     row.append(heading);
     const controls = el('div', 'rule-controls');
     const select = el('select');
@@ -496,32 +490,6 @@
       (special ? '\n这是特殊规则，删除后由默认策略处理。' : '\n该应用将按默认规则处理。'), 'rule', [pkg, 'delete']));
     controls.append(select, save, remove);
     row.append(controls);
-    if (!special) {
-      const tcontrols = el('div', 'rule-controls');
-      tcontrols.append(el('span', 'rule-tag', '线程'));
-      const tselect = el('select');
-      tselect.dataset.write = '';
-      tselect.setAttribute('aria-label', pkg + ' 线程绑定预设');
-      Object.keys(THREAD_PRESETS).forEach(key => {
-        const option = el('option', '', THREAD_PRESETS[key][0]);
-        option.value = key;
-        tselect.append(option);
-      });
-      tselect.value = state.threadrules[pkg] || 'delete';
-      const tsave = el('button', 'primary-button', '保存');
-      tsave.type = 'button'; tsave.dataset.write = '';
-      tsave.addEventListener('click', () => {
-        if (!tselect.value) { notice('没有可用的线程预设。', true); return; }
-        const meta = THREAD_PRESETS[tselect.value];
-        if (tselect.value === 'delete') {
-          mutate('解除线程绑定？', pkg + '\n删除该应用的线程规则，恢复为跟随全局档位。', 'threadrule', [pkg, 'delete']);
-        } else {
-          mutate('绑定线程预设？', pkg + '\n线程预设「' + meta[0] + '」：' + meta[1] + '。\n预设由 AppOptR 引擎按本机拓扑实时解析（语义核 e/p/hp/hp2-core），保存后立即生效。\n三角洲行动等 ACE 反作弊游戏会自动跳过 cpuset/线程绑定，并在页面提示原因，避免启动闪退。', 'threadrule', [pkg, tselect.value]);
-        }
-      });
-      tcontrols.append(tselect, tsave);
-      row.append(tcontrols);
-    }
     return row;
   }
 
@@ -529,10 +497,11 @@
     const special = $('special-rules');
     special.replaceChildren(ruleRow('*'), ruleRow('-'));
     const query = $('app-search').value.trim().toLowerCase();
-    // 应用页只保留游戏：后端 game.list 命中才会带 game 标记，其余应用不进列表。
+    // 应用页只保留游戏：内置 game.list 命中带 game 标记，手动添加的包名带 custom 标记，
+    // 两者都按游戏处理并列入下方列表；其余普通应用不进列表。
     const games = new Map();
-    state.apps.filter(a => a.game).forEach(a => games.set(a.pkg, a.name || a.pkg));
-    const entries = [...games.entries()].map(([pkg, name]) => ({ pkg, name }))
+    state.apps.filter(a => a.game).forEach(a => games.set(a.pkg, { name: a.name || a.pkg, custom: !!a.custom }));
+    const entries = [...games.entries()].map(([pkg, v]) => ({ pkg, name: v.name, custom: v.custom }))
       .filter(e => !query || e.pkg.toLowerCase().includes(query) || e.name.toLowerCase().includes(query))
       .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
     const hidden = Object.keys(state.rules).filter(p => p !== '*' && p !== '-' && !games.has(p)).length;
@@ -541,9 +510,9 @@
       + (state.demo ? ' · 演示' : state.live ? '' : ' · 上次读取');
     const list = $('app-list');
     list.replaceChildren();
-    entries.slice(0, state.limit).forEach(e => list.append(ruleRow(e.pkg, true, e.name)));
+    entries.slice(0, state.limit).forEach(e => list.append(ruleRow(e.pkg, true, e.name, e.custom)));
     if (!entries.length) list.append(el('p', 'empty', query ? '未找到匹配的游戏' :
-      (state.live ? '本机未检测到已安装的游戏。应用页只列 game.list 内的游戏，可在终端执行 pm list packages 排查枚举失败的原因。' : '未读取到游戏列表')));
+      (state.live ? '没有匹配的游戏。可在上方「手动添加包名」把任意包名加入游戏名单，或用搜索框按包名筛选。' : '未读取到游戏列表')));
     if (entries.length > state.limit) {
       const more = el('button', 'text-button', '再显示 60 个（剩余 ' + (entries.length - state.limit) + '）');
       more.type = 'button';
@@ -584,16 +553,18 @@
     if (!card) return;
     const info = state.status.info || {};
     const running = state.live && (String(info.policy || '').indexOf('已接管') >= 0 || String(info.policy || '').indexOf('运行') >= 0);
-    const threadRunning = state.live && String(info.thread || '').indexOf('运行') >= 0;
+    // v1.14.0 起线程引擎拆为独立模块 nanhe_ovo_thread：status 的 info.thread_module 给出「已安装 / 已安装（未启用）/ 未安装」。
+    const threadState = String(info.thread_module || '');
+    const threadRunning = state.live && threadState.indexOf('已安装') === 0 && threadState.indexOf('未启用') < 0;
     const kind = state.demo ? 'demo' : running ? 'run' : 'idle';
     card.dataset.state = kind;
     $('status-tag').textContent = kind === 'demo' ? '演示' : kind === 'idle' ? '待机' : '运行中';
     $('overview-heading').textContent = kind === 'run' ? '工作中' : kind === 'demo' ? '只读演示' : '待机';
     $('status-version').textContent = info.version || 'v-';
-    // 只展示模块自身工作状态（调度引擎 / 线程引擎），不再展示 Root 实现方案。
+    // 只展示模块自身工作状态（CPU 策略 / 独立线程模块），不再展示 Root 实现方案。
     const moduleState = !state.live ? '未知'
       : running && threadRunning ? '策略接管 · 线程运行中'
-      : running ? '策略接管 · 线程未运行'
+      : running ? (threadState.indexOf('已安装') === 0 ? '策略接管 · 线程已暂停' : '策略接管 · 未装线程模块')
       : threadRunning ? '线程运行中 · 策略未接管'
       : '未运行';
     const moduleEl = $('status-module');
@@ -601,7 +572,7 @@
     $('stat-rules').textContent = String(Object.keys(state.rules || {}).length);
     $('stat-devices').textContent = String((state.status.devices || []).length);
   }
-  function render() { renderStatus(); renderModes(); renderSummary(); renderFrequencies(); renderRefresh(); renderApps(); renderAbout(); renderLogs(); renderDeviceInfo(); }
+  function render() { renderStatus(); renderModes(); renderSummary(); renderFrequencies(); renderRefresh(); renderApps(); renderAbout(); renderLogs(); renderDeviceInfo(); if (window.NanheGlass) window.NanheGlass.refresh(); }
 
   function navigate() {
     const page = Object.prototype.hasOwnProperty.call(TITLES, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
@@ -612,6 +583,7 @@
     });
     $('page-title').textContent = TITLES[page];
     document.title = TITLES[page] + ' · 性能调度';
+    if (window.NanheGlass) window.NanheGlass.refresh();
   }
 
   let theme;
@@ -626,6 +598,7 @@
     theme = theme === 'dark' ? 'light' : 'dark';
     applyTheme();
     try { localStorage.setItem('nanhe-theme', theme); } catch (_) {}
+    if (window.NanheGlass) window.NanheGlass.refresh();
   });
   $('refresh').addEventListener('click', refresh);
   $('log-reload').addEventListener('click', () => { loadLogs(); });
@@ -649,14 +622,6 @@
         : '锁定当前档位，前台切换不再自动改档；需要动态调频时重新打开。',
       'auto', [next ? 'on' : 'off']);
   });
-  $('thread-switch').addEventListener('click', () => {
-    const next = !threadOn();
-    mutate(next ? '开启线程调度？' : '关闭线程调度？',
-      next
-        ? '启动 AppOptR 线程引擎（SutoLiu，GPL-3.0）：按当前性能模式加载线程档位，并应用已保存的单应用线程绑定，立即生效。'
-        : '停止线程守护进程并清理 cpuset 分组；此后线程位置完全交给系统，重启后也不会自动启动。',
-      'thread', [next ? 'on' : 'off']);
-  });
   $('pin-switch').addEventListener('click', () => {
     const r = refreshInfo();
     mutate(r.managed ? '关闭刷新率管理？' : '开启刷新率管理？',
@@ -668,7 +633,25 @@
 
   $('app-search').addEventListener('input', () => { state.limit = 60; renderApps(); setBusy(state.busy); });
 
-  // 只保留按压缩放反馈；底栏已改为实色 Miuix 胶囊，不再有高光跟随或滚动形变。
+  // 手动添加游戏包名：写入 /sdcard/Android/yc/uperf/custom_games.list，可在列表里「移出名单」
+  async function addPkg() {
+    const pkg = $('pkg-input').value.trim();
+    const name = $('pkg-name').value.replace(/[\r\n\t]/g, ' ').trim().slice(0, 32);
+    if (!C.validPackage(pkg) || pkg === '*' || pkg === '-') {
+      notice('包名格式不正确：应为类似 com.example.game 的完整包名（字母、数字、下划线，至少含一个点）。', true);
+      return;
+    }
+    if (state.apps.some(a => a.game && !a.custom && a.pkg === pkg)) { notice(pkg + ' 已在内置游戏名单中，无需重复添加。', true); return; }
+    const saved = await mutate('添加到游戏名单？',
+      pkg + (name ? '（' + name + '）' : '') + '\n将写入 /sdcard/Android/yc/uperf/custom_games.list，按游戏处理并可在下方单独绑定调度策略；随时可以「移出名单」恢复。',
+      'addpkg', name ? [pkg, name] : [pkg]);
+    if (saved) { $('pkg-input').value = ''; $('pkg-name').value = ''; setBusy(state.busy); }
+  }
+  $('pkg-add').addEventListener('click', addPkg);
+  $('pkg-input').addEventListener('input', () => setBusy(state.busy));
+  $('pkg-name').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); addPkg(); } });
+
+  // 只保留按压缩放反馈；底栏玻璃质感由 glass.js 按「关闭 / 标准 / 超清」三档渲染。
   const PRESSABLE = '.card, .mode-button, .switch-row, .app-list, .search-field, .tier-chip, .notice, .soft-note';
   document.addEventListener('pointerdown', ev => {
     const target = ev.target.closest ? ev.target.closest(PRESSABLE) : null;

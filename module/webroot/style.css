@@ -1,5 +1,6 @@
 /* 性能调度 · Miuix 观感（大圆角白卡、浅灰底、绿色状态卡）。
-   v1.11.0 起底栏改为实色悬浮胶囊，不再使用液态玻璃/背景模糊/折射层。 */
+   v1.14.0 起底栏按「关闭 / 标准 / 超清」三档渲染：关闭 = 实色胶囊；标准 / 超清 = prism_ui
+   液态玻璃（glass.js 跑 liquid_glass.frag 的 WebGL 管线，本文件只负责外壳几何、排版与降级）。 */
 :root{color-scheme:light;--bg:#f1f2f4;--card:#fff;--text:#141519;--muted:#8a8e98;--line:#eceef2;--accent:#3482ff;--accent-soft:#e8f0ff;--accent-strong:#1f6df0;--shadow:0 1px 2px rgba(20,26,40,.05),0 10px 26px -20px rgba(20,26,40,.28);--note:#f6f7f9;--danger:#d6453f;--input:#f4f5f7;--hero:#e8f0ff;--green:#1f9c4d;--green-soft:#e3f8e8;--track:#dfe2e8;
 font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans SC","Microsoft YaHei",sans-serif;font-synthesis:none}
 :root[data-theme=dark]{color-scheme:dark;--bg:#0d0e12;--card:#1a1b20;--text:#e9ebf0;--muted:#9a9fab;--line:#2a2c34;--accent:#6da6ff;--accent-soft:#1b2740;--accent-strong:#8fbaff;--shadow:none;--note:#1b1c22;--danger:#f0908c;--input:#23252c;--hero:#182234;--green:#5fd08a;--green-soft:#16281c;--track:#33363f}
@@ -123,7 +124,10 @@ select{display:block;width:100%;background:var(--input);border:1px solid transpa
 .rule-controls{display:flex;gap:8px;align-items:center;margin:10px 0 0 42px}
 .rule-controls select{margin:0;flex:1;min-width:0;padding:8px 21px 8px 10px;font-size:11px}
 .rule-controls button{padding:9px 11px;min-height:40px;font-size:11px;border-radius:12px}
-.rule-tag{flex:none;padding:5px 9px;border-radius:999px;background:var(--chip);color:var(--brand);font-size:10px;font-weight:600}
+.rule-title>div:not(.app-avatar){flex:1;min-width:0}
+.rule-title small.rule-tag{display:inline-block;margin-top:4px;margin-right:6px;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:9px;font-weight:650;line-height:1.5}
+.rule-title small.rule-tag-custom{background:var(--green-soft);color:var(--green)}
+.rule-remove{flex:none;align-self:flex-start;padding:7px 11px;min-height:34px;border-radius:999px;background:var(--input);color:var(--muted);font-size:10.5px;font-weight:650}
 .rule-pkg{font-size:10px;color:var(--muted);letter-spacing:.2px}
 .empty{padding:24px 10px;text-align:center;font-size:12px;color:var(--muted)}
 .about-brand{text-align:center;padding:32px 22px}
@@ -137,14 +141,36 @@ select{display:block;width:100%;background:var(--input);border:1px solid transpa
 .prose strong{color:var(--text)}
 .prose code{font-size:11px;overflow-wrap:anywhere;background:var(--input);padding:1px 5px;border-radius:6px}
 .prose a{font-size:12px}
-/* 悬浮实色 Miuix 底栏：离底边 16px 的纯白大圆角胶囊，当前页用浅蓝胶囊高亮。 */
-.bottom-nav{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(430px,calc(100% - 28px));display:grid;grid-template-columns:repeat(4,1fr);padding:8px;background:var(--card);border:1px solid var(--line);border-radius:999px;box-shadow:0 12px 34px -20px rgba(20,26,40,.3),0 2px 6px rgba(20,26,40,.05);z-index:20}
-.bottom-nav a{position:relative;z-index:2;display:flex;align-items:center;flex-direction:column;gap:3px;color:var(--muted);font-size:10px;padding:7px 2px 5px;border-radius:999px;transition:background .18s ease,color .18s ease}
-.bottom-nav a>span{font-size:22px;line-height:1.15;display:flex;align-items:center;justify-content:center;width:30px;height:30px}
+/* 悬浮底栏：几何取自 prism_ui navigation_dock.dart（胶囊高 62、内边距 4、内高 54、全圆角）。
+   关闭档 = 实色 Miuix 胶囊，当前页浅蓝胶囊高亮；标准 / 超清档 = glass.js 的 WebGL 液态玻璃。 */
+.bottom-nav{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(430px,calc(100% - 28px));height:62px;display:grid;grid-template-columns:repeat(4,1fr);padding:4px;background:var(--card);border:0;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line),0 12px 34px -20px rgba(20,26,40,.3),0 2px 6px rgba(20,26,40,.05);z-index:20;touch-action:none}
+:root[data-theme=dark] .bottom-nav{background:var(--card);box-shadow:inset 0 0 0 1px var(--line),0 12px 34px -20px rgba(0,0,0,.75),0 2px 6px rgba(0,0,0,.2)}
+.bottom-nav a{position:relative;z-index:2;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:2px;color:var(--muted);font-size:10px;line-height:1.25;padding:3px 2px 2px;border-radius:999px;min-width:0;transition:background .18s ease,color .18s ease;-webkit-user-drag:none;user-select:none;-webkit-user-select:none}
+.bottom-nav a>span{font-size:22px;line-height:1.1;display:flex;align-items:center;justify-content:center;width:28px;height:28px}
 .bottom-nav a svg{width:22px;height:22px;display:block}
 .bottom-nav a[aria-current=page]{background:var(--accent-soft);color:var(--accent-strong);font-weight:700}
-:root[data-theme=dark] .bottom-nav{background:var(--card);border-color:var(--line);box-shadow:0 12px 34px -20px rgba(0,0,0,.75),0 2px 6px rgba(0,0,0,.2)}
-:root[data-theme=dark] .bottom-nav a[aria-current=page]{background:var(--accent-soft);color:#9cc0ff}
+:root[data-theme=dark] .bottom-nav a[aria-current=page]{color:#9cc0ff}
+/* 玻璃画布：四周各外扩 16px，给抬起透镜（+8dp）与边缘抗锯齿留出绘制空间；着色器自己按 SDF 裁形 */
+.dock-glass{position:absolute;left:-16px;top:-16px;width:calc(100% + 32px);height:calc(100% + 32px);display:block;pointer-events:none;z-index:1;opacity:0;transition:opacity .22s ease}
+/* 选中透镜：标准档 = 中性灰实底胶囊（prism dockLensColor 暂停态 #E6E6EB / #3C3C44），弹簧滑动由 glass.js 驱动 */
+.dock-lens{position:absolute;left:0;top:4px;width:0;height:54px;border-radius:999px;z-index:1;pointer-events:none;background:#e6e6eb;opacity:0;transition:opacity .18s ease;will-change:transform,width}
+:root[data-theme=dark] .dock-lens{background:#3c3c44}
+/* 标准 / 超清：胶囊本体交给 canvas，外壳只保留外部投影；链接改为按 prism 的 cell 几何绝对定位（玻璃态由 JS 写 left/width） */
+.bottom-nav[data-glass=standard],.bottom-nav[data-glass=ultra]{background:transparent;box-shadow:0 16px 40px -20px rgba(15,22,40,.42),0 2px 8px rgba(15,22,40,.06);-webkit-backdrop-filter:none;backdrop-filter:none}
+:root[data-theme=dark] .bottom-nav[data-glass=standard],:root[data-theme=dark] .bottom-nav[data-glass=ultra]{background:transparent;box-shadow:0 16px 40px -20px rgba(0,0,0,.8),0 2px 8px rgba(0,0,0,.3)}
+.bottom-nav[data-glass=standard] .dock-glass,.bottom-nav[data-glass=ultra] .dock-glass{opacity:1}
+.bottom-nav[data-glass=standard] a,.bottom-nav[data-glass=ultra] a{position:absolute;top:4px;height:54px}
+.bottom-nav[data-glass=standard] a[aria-current=page],.bottom-nav[data-glass=ultra] a[aria-current=page]{background:transparent;color:var(--accent-strong)}
+:root[data-theme=dark] .bottom-nav[data-glass=standard] a[aria-current=page],:root[data-theme=dark] .bottom-nav[data-glass=ultra] a[aria-current=page]{background:transparent;color:#9cc0ff}
+/* 标准档：选中项垫中性灰透镜胶囊；超清档静止时滑块完全透明（选中项直接落在玻璃上，仅着主题色），按下 / 拖动时由着色器画抬起透镜 */
+.bottom-nav[data-glass=standard] .dock-lens{opacity:1}
+/* WebGL 不可用时的纯 CSS 降级：标准档退回 backdrop-filter 磨砂，超清档退回更透的磨砂 */
+.bottom-nav[data-glass][data-glass-fallback=css]{background:rgba(247,247,250,.62);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35),0 12px 34px -20px rgba(20,26,40,.3);-webkit-backdrop-filter:blur(14px) saturate(1.9);backdrop-filter:blur(14px) saturate(1.9)}
+:root[data-theme=dark] .bottom-nav[data-glass][data-glass-fallback=css]{background:rgba(58,58,66,.46);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 12px 34px -20px rgba(0,0,0,.75);-webkit-backdrop-filter:blur(14px) saturate(1.8);backdrop-filter:blur(14px) saturate(1.8)}
+.bottom-nav[data-glass=ultra][data-glass-fallback=css]{background:rgba(255,255,255,.3);-webkit-backdrop-filter:blur(8px) saturate(2.2);backdrop-filter:blur(8px) saturate(2.2)}
+:root[data-theme=dark] .bottom-nav[data-glass=ultra][data-glass-fallback=css]{background:rgba(74,74,85,.26)}
+.bottom-nav[data-glass][data-glass-fallback=css] .dock-glass{opacity:0}
+.bottom-nav[data-glass=ultra][data-glass-fallback=css] .dock-lens{opacity:0}
 /* 按下反馈：只有可点控件轻微收缩，不做整页玻璃动效 */
 .card,.mode-button,.switch-row,.app-list,.search-field,.tier-chip,.notice,.soft-note,.text-button,.icon-button,.stat-card{transition:transform .4s cubic-bezier(.34,1.5,.6,1),box-shadow .25s ease}
 .pressing{transform:scale(.982);filter:brightness(1.02)}
@@ -186,3 +212,17 @@ body.busy .status-dot{animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.
 :root[data-theme=dark] .log-row.error{background:#2a1717}
 :root[data-theme=dark] .log-row.warn .log-level{color:#e4b973}
 :root[data-theme=dark] .log-row.error .log-level{color:#f29490}
+
+/* 手动添加包名：两格输入 + 通栏按钮 */
+.pkg-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.pkg-form input{width:100%;min-width:0;background:var(--input);border:1.5px solid transparent;color:var(--text);padding:11px 12px;border-radius:14px;min-height:44px;font-size:12px;outline:none;transition:border-color .18s ease}
+.pkg-form input:focus{border-color:var(--accent)}
+.pkg-form input::placeholder{color:var(--muted)}
+.pkg-form .primary-button{grid-column:1/-1;min-height:44px}
+.pkg-form input:disabled{opacity:.45}
+/* 底栏玻璃质感：关闭 / 标准 / 超清 三档分段 */
+.segmented{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px;margin-top:12px;background:var(--input);border-radius:16px}
+.segmented button{padding:10px 4px;min-height:40px;border-radius:12px;font-size:12px;font-weight:650;color:var(--muted);transition:background .18s ease,color .18s ease}
+.segmented button[aria-pressed=true]{background:var(--card);color:var(--accent-strong);box-shadow:0 2px 8px -2px rgba(20,26,40,.18)}
+:root[data-theme=dark] .segmented button[aria-pressed=true]{background:#2c2e37}
+@media(max-width:360px){.pkg-form{grid-template-columns:1fr}}

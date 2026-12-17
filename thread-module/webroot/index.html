@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>线程调度 · 南何ovo 线程</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="core.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="南何ovo 线程 调度面板"><span class="brand-icon">T<span>o</span></span><span>线程调度<small>APPOPTR THREAD ENGINE</small></span></a>
+      <button id="theme-toggle" class="icon-button" type="button" aria-label="切换浅色深色主题" title="切换主题">◐</button>
+    </header>
+    <main>
+      <div class="page-heading"><div><p class="eyebrow">STANDALONE THREAD MODULE</p><h1>线程调度</h1></div><button id="refresh" class="text-button" type="button">↻ 刷新</button></div>
+      <div id="connection" class="connection" role="status"><span class="status-dot"></span><span id="connection-text">正在检查线程模块与桥接…</span></div>
+      <div id="notice" class="notice" role="alert" hidden><span id="notice-text"></span><button id="dismiss-notice" type="button" aria-label="关闭提示">×</button></div>
+
+      <section class="page" aria-labelledby="thread-heading">
+        <article id="status-card" class="status-card" data-state="idle" aria-live="polite">
+          <div class="status-top"><span id="status-tag" class="status-tag">待机</span></div>
+          <h2 id="thread-heading">待机</h2>
+          <p class="status-module">模块：<span id="status-module">读取中</span></p>
+          <p class="status-sub"><span id="mode-badge">等待状态</span> · <span id="status-version">v-</span> · <span id="last-update">尚未刷新</span></p>
+          <svg class="status-mark" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><circle cx="100" cy="100" r="86" fill="none" stroke="currentColor" stroke-width="14"/><path d="M58 104l30 30 58-64" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </article>
+
+        <div class="switch-row"><div><h2>线程引擎</h2><p>AppOptR（SutoLiu，GPL-3.0）：档位跟随主模块当前性能模式（cur_powermode.txt）自动切换；关闭后停止守护进程并清理 cpuset 分组，重启后也不会自动启动。</p></div><button id="thread-switch" class="switch" type="button" role="switch" aria-checked="false" aria-label="线程引擎总开关" disabled></button></div>
+
+        <article class="card info-card"><h2>运行状态</h2><dl id="thread-info" class="kv-list"></dl></article>
+
+        <div class="section-title"><h2>应用线程预设</h2><span id="app-count">读取中</span></div>
+        <label class="search-field"><span aria-hidden="true">⌕</span><input id="app-search" type="search" placeholder="搜索游戏名或包名" autocomplete="off" aria-label="搜索游戏名或包名"></label>
+        <p class="list-note" id="list-note">内置游戏名单与主模块同步，主模块「应用」页手动添加的包名也会出现在这里。未绑定的应用跟随全局档位；预设由 AppOptR 按本机拓扑实时解析（语义核 e/p/hp/hp2-core），保存后立即生效。</p>
+        <div id="app-list" class="app-list"></div>
+
+        <article class="soft-note"><span>ⓘ</span><p>三角洲行动等 ACE 反作弊游戏会自动跳过 cpuset / 线程绑定，并在确认框说明原因，避免启动闪退；这类游戏选择预设时后端会返回「已跳过」。主模块未安装或未启用时，线程档位回退为 performance。</p></article>
+
+        <article class="card about-card">
+          <div class="section-title inside"><h2>关于</h2><span class="pill">独立模块</span></div>
+          <p class="muted">南何ovo · 线程（nanhe_ovo_thread）是主模块的独立线程引擎包：只包含 AppOptR 二进制、五档线程规则与线程守护进程，不接管 CPU/GPU 调频。主模块 v1.14.0 起不再内置线程引擎。</p>
+          <div class="about-links"><a href="https://github.com/nanhe-ovo/nanhe_ovo-module" rel="noopener noreferrer" target="_blank">GitHub 仓库 ↗</a></div>
+          <p class="list-note">AppOptR by SutoLiu，GPL-3.0；许可证全文与出处见模块根目录 NOTICE。</p>
+        </article>
+
+        <p class="footnote" id="foot">线程规则只写入 /data/adb/nanhe_ovo_thread/thread/user.conf，不修改任何系统分区文件。</p>
+      </section>
+    </main>
+  </div>
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title"><form method="dialog"><div class="dialog-icon" aria-hidden="true">!</div><h2 id="confirm-title">确认操作</h2><p id="confirm-message"></p><p class="muted">更改立即生效。请确认设备状态。</p><div class="dialog-actions"><button value="cancel" class="secondary-button">取消</button><button value="confirm" class="primary-button">确认执行</button></div></form></dialog>
+</body>
+</html>

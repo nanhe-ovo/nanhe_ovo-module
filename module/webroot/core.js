@@ -45,17 +45,15 @@
       if (args[1] !== 'delete' && !validMode(args[1])) throw new Error('拒绝无效的模式名');
       return base + 'rule ' + args.map(quote).join(' ');
     }
-    if (action === 'thread' && args.length === 1) {
-      if (!['on', 'off'].includes(args[0])) throw new Error('拒绝无效的线程开关参数');
-      return base + 'thread ' + args[0];
+    // 手动添加包名：addpkg <包名> [显示名]。显示名只做文本清理与长度限制，仍以单引号字面量传递。
+    if (action === 'addpkg' && (args.length === 1 || args.length === 2)) {
+      if (!validPackage(args[0]) || args[0] === '*' || args[0] === '-') throw new Error('拒绝无效的包名');
+      const name = String(args[1] === undefined ? '' : args[1]).replace(/[\r\n\t]/g, ' ').trim().slice(0, 32);
+      return base + 'addpkg ' + quote(args[0]) + (name ? ' ' + quote(name) : '');
     }
-    if (action === 'threadrules' && args.length === 0) {
-      return base + 'threadrules';
-    }
-    if (action === 'threadrule' && args.length === 2) {
-      if (!validPackage(args[0])) throw new Error('拒绝无效的包名');
-      if (!['delete', 'ui', 'game', 'bg', 'full'].includes(args[1])) throw new Error('拒绝无效的线程预设');
-      return base + 'threadrule ' + args.map(quote).join(' ');
+    if (action === 'delpkg' && args.length === 1) {
+      if (!validPackage(args[0]) || args[0] === '*' || args[0] === '-') throw new Error('拒绝无效的包名');
+      return base + 'delpkg ' + quote(args[0]);
     }
     if (action === 'freq' && args.length === 3) {
       if (!/^(cpu-policy\d+|gpu-\d+)$/.test(args[0])) throw new Error('拒绝无效的节点标识');
@@ -130,19 +128,9 @@
     return rules;
   }
 
-  // 线程规则：块头注释 "# nanhe_threadrule pkg=<包名> preset=<预设>"，预设名与包名都做白名单校验。
-  function parseThreadRules(text) {
-    const rules = Object.create(null);
-    String(text).split(/\r?\n/).forEach(line => {
-      const m = line.match(/^#\s*nanhe_threadrule\s+pkg=(\S+)\s+preset=(\S+)$/);
-      if (!m) return;
-      if (validPackage(m[1]) && ['ui', 'game', 'bg', 'full'].includes(m[2])) rules[m[1]] = m[2];
-    });
-    return rules;
-  }
-
-  // 应用清单：`包名<TAB>名称<TAB>game|app`；兼容旧两列 `包名<TAB>game`。
+  // 应用清单：`包名<TAB>名称<TAB>game|custom|app`；兼容旧两列 `包名<TAB>game`。
   // 名称可含空格（如「崩坏 3」），因此只按制表符分列。
+  // custom = 用户在应用页手动添加的包名（同样按游戏规则处理，并且可以移出名单）。
   function parseApps(text) {
     const out = [], seen = new Set();
     String(text).split(/\r?\n/).forEach(line => {
@@ -153,10 +141,14 @@
       if (!validPackage(pkg) || pkg === '*' || pkg === '-' || seen.has(pkg)) return;
       seen.add(pkg);
       let name = (cols[1] || '').trim();
-      let game = false;
+      let game = false, custom = false;
       if (name === 'game') { game = true; name = ''; }
-      else if (cols[2]) game = cols[2].trim() === 'game';
-      out.push({ pkg, name: name || pkg, game });
+      else {
+        const tag = (cols[2] || '').trim();
+        if (tag === 'custom') { game = true; custom = true; }
+        else if (tag === 'game') game = true;
+      }
+      out.push({ pkg, name: name || pkg, game, custom });
     });
     return out.sort((a, b) => (a.game === b.game ? a.name.localeCompare(b.name, 'zh-CN') : a.game ? -1 : 1));
   }
@@ -201,5 +193,5 @@
     return [String(min), String(max)];
   }
 
-  return { CONTROL, FALLBACK_MODES, command, exec, parseStatus, parseRules, parseThreadRules, parseApps, parseDeviceInfo, parseLogs, numbers, mhz, validateRange, validMode, validPackage };
+  return { CONTROL, FALLBACK_MODES, command, exec, parseStatus, parseRules, parseApps, parseDeviceInfo, parseLogs, numbers, mhz, validateRange, validMode, validPackage };
 });

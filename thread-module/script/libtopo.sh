@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# CPU 拓扑探测与线程角色展开（南何ovo）
+# CPU 拓扑探测与线程角色展开（南何ovo · 线程 · 独立线程模块）
 # 只读探测，不写任何 sysfs 节点。
 #
 # 背景：线程引擎 AppOptR 按「频率分组」判核：首组 e-core、末组 hp-core、中间 p-core。
@@ -13,7 +13,7 @@
 #   TOPO_REND  渲染组：尖顶族(>=3簇)取中间簇；2 簇取最高频簇；1 簇取全部
 #   TOPO_MAIN  主线程：最高频簇的最后一颗；1 簇取全部
 
-TOPO_FILE=${TOPO_FILE:-/data/adb/nanhe_ovo/topo.txt}
+TOPO_FILE=${TOPO_FILE:-/data/adb/nanhe_ovo_thread/topo.txt}
 
 # 读 policy 的 related_cpus 与 cpuinfo_max_freq，按频率升序输出 "freq<TAB>cpus"
 # 注意：control.sh 全局 set -f，这里不能用 glob，只能按编号逐个探测。

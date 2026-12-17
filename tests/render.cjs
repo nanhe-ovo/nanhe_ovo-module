@@ -13,7 +13,7 @@ const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe'
 
 function buildSite(dir, failApps, unknownRefresh) {
   fs.mkdirSync(dir, { recursive: true });
-  for (const f of ['style.css', 'core.js', 'app.js']) fs.copyFileSync(path.join(WEBROOT, f), path.join(dir, f));
+  for (const f of ['style.css', 'core.js', 'app.js', 'glass.js']) fs.copyFileSync(path.join(WEBROOT, f), path.join(dir, f));
   fs.copyFileSync(path.join(__dirname, 'mock-bridge.js'), path.join(dir, 'mock-bridge.js'));
   const flags = (failApps ? '<script>window.NANHE_MOCK_FAIL_APPS=true;</script>\n  ' : '') +
     (unknownRefresh ? '<script>window.NANHE_MOCK_REFRESH_UNKNOWN=true;</script>\n  ' : '');
@@ -164,7 +164,7 @@ class Cdp {
         scrollWidth: document.documentElement.scrollWidth,
         title: q('page-title').textContent,
         modeNames: [...document.querySelectorAll('.mode-name')].map(n => n.textContent).join('|'),
-        nav: (() => { const s = getComputedStyle(document.querySelector('.bottom-nav')); return { position: s.position, bottom: s.bottom, radius: s.borderRadius, width: s.width, blur: s.backdropFilter || s.webkitBackdropFilter }; })(),
+        nav: (() => { const n = document.querySelector('.bottom-nav'); const s = getComputedStyle(n); return { position: s.position, bottom: s.bottom, radius: s.borderRadius, width: s.width, blur: s.backdropFilter || s.webkitBackdropFilter, glass: n.dataset.glass || '', canvas: !!document.getElementById('dock-glass') }; })(),
         glass: (() => { const s = getComputedStyle(document.querySelector('#page-overview .card')); return s.backdropFilter || s.webkitBackdropFilter; })(),
         statusState: q('status-card').dataset.state,
         statusTitle: q('overview-heading').textContent,
@@ -198,10 +198,10 @@ class Cdp {
       '刷新率与恢复卡片在频率页内': checks.refreshInPage === true && checks.restoreInPage === true,
       '机型信息在关于页内': checks.devInPage === true,
       '特殊规则 2 条': checks.special === 2,
-      '应用页只列游戏（3 款）': checks.appRows === 3 && checks.appCount.indexOf('3 款游戏') === 0,
-      '应用页显示游戏中文名': ['王者荣耀', '原神', '示例游戏'].every(n => checks.appTitles.split('|').includes(n)),
+      '应用页只列游戏（3 款内置 + 1 个手动添加）': checks.appRows === 4 && checks.appCount.indexOf('4 款游戏') === 0,
+      '应用页显示游戏中文名': ['王者荣耀', '原神', '示例游戏', '手动添加的示例游戏'].every(n => checks.appTitles.split('|').includes(n)),
       '应用页标题不显示包名': checks.appTitles.indexOf('com.tencent.tmgp.sgame') === -1,
-      '应用页副标题保留包名': checks.appPkgs.split('|').length === 3 && checks.appPkgs.indexOf('com.miHoYo.Yuanshen') >= 0,
+      '应用页副标题保留包名': checks.appPkgs.split('|').length === 4 && checks.appPkgs.indexOf('com.miHoYo.Yuanshen') >= 0,
       '调优开关已打开': checks.tune === 'true',
       '设备信息 >= 7 条': checks.infoRows >= 7,
       '版本号来自后端': checks.version === 'v1.4.0',
@@ -217,7 +217,7 @@ class Cdp {
       '标题正确': checks.title === '设备总览',
       '底部导航为悬浮胶囊': checks.nav.position === 'fixed' && parseFloat(checks.nav.bottom) >= 8 && parseFloat(checks.nav.radius) >= 28,
       '底部导航不贴满屏宽': parseFloat(checks.nav.width) <= 430,
-      '底栏是实色 Miuix 胶囊（无背景模糊）': !String(checks.nav.blur).includes('blur('),
+      '底栏处于液态玻璃档并挂载玻璃画布': ['standard', 'ultra'].includes(checks.nav.glass) && checks.nav.canvas === true,
       '其它卡片为实色 Miuix 白卡（不铺玻璃）': !String(checks.glass).includes('blur('),
       '首页显示绿色「工作中」状态卡': checks.statusState === 'run' && checks.statusTitle === '工作中',
       '状态卡统计数字来自后端': checks.statRules !== '0' && checks.statDevices === '4',
@@ -322,25 +322,28 @@ class Cdp {
       '按下时收缩并带弹簧回弹' + (pressed.pressed && pressed.scaleA < 1 ? '' : '（实际 pressed=' + pressed.pressed + ' transform=' + pressed.transform + ' filter=' + pressed.filter + '）'));
     results.push((!released.pressing ? 'PASS ' : 'FAIL ') + '松开后移除按压缩放');
 
-    // 实色悬浮底栏：当前页用浅蓝胶囊高亮，且没有镜片/玻璃形变参数
+    // 底栏液态玻璃（v1.14.0）：默认超清档，玻璃画布已挂载；选中项交给玻璃绘制（不再是实色浅蓝胶囊）。
     await cdp.evaluate(`(() => { location.hash = '#apps'; })()`);
-    await sleep(240);
+    await sleep(700);
     const navActive = await cdp.evaluate(`(() => {
       const nav = document.querySelector('.bottom-nav');
       const active = nav.querySelector('a[aria-current=page]');
+      const canvas = document.getElementById('dock-glass');
+      const cs = getComputedStyle(active);
       return {
-        hasLens: !!document.querySelector('.nav-lens'),
-        bg: getComputedStyle(active).backgroundColor,
-        radius: getComputedStyle(active).borderRadius,
-        idx: getComputedStyle(nav).getPropertyValue('--nav-index').trim(),
-        skew: getComputedStyle(nav).getPropertyValue('--nav-skew').trim(),
-        stretch: getComputedStyle(nav).getPropertyValue('--nav-stretch').trim()
+        glass: nav.dataset.glass || '',
+        fallback: nav.dataset.glassFallback || '',
+        canvas: !!canvas,
+        canvasShown: canvas ? getComputedStyle(canvas).opacity : '0',
+        bg: cs.backgroundColor,
+        color: cs.color,
+        idx: getComputedStyle(nav).getPropertyValue('--nav-index').trim()
       };
     })()`);
-    results.push((!navActive.hasLens && navActive.bg !== 'rgba(0, 0, 0, 0)' && navActive.radius !== '0px' ? 'PASS ' : 'FAIL ') +
-      '底栏当前页为浅蓝实色胶囊' + (navActive.bg === 'rgba(0, 0, 0, 0)' ? '（实际 ' + navActive.bg + '）' : ''));
-    results.push((navActive.idx === '' && navActive.skew === '' && navActive.stretch === '' ? 'PASS ' : 'FAIL ') +
-      '底栏不再设置镜片索引与玻璃形变' + (navActive.idx === '' ? '' : '（实际 --nav-index=' + navActive.idx + ' skew=' + navActive.skew + ' stretch=' + navActive.stretch + '）'));
+    results.push((['standard', 'ultra'].includes(navActive.glass) && navActive.canvas && parseFloat(navActive.canvasShown) > 0 ? 'PASS ' : 'FAIL ') +
+      '底栏处于液态玻璃档且画布可见' + (navActive.glass ? '' : '（实际 ' + JSON.stringify(navActive) + '）'));
+    results.push((navActive.bg === 'rgba(0, 0, 0, 0)' && navActive.idx === '' ? 'PASS ' : 'FAIL ') +
+      '底栏选中项由玻璃绘制（无实色胶囊底色）' + (navActive.idx === '' ? '' : '（实际 bg=' + navActive.bg + ' --nav-index=' + navActive.idx + '）'));
   } catch (error) {
     results.push('FAIL ' + error.message);
   } finally {

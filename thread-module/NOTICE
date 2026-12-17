@@ -1,0 +1,14 @@
+南何ovo · 线程（nanhe_ovo_thread）许可与来源声明
+
+	AppOptR 线程调度引擎
+	Copyright (c) SutoLiu
+	许可：GNU General Public License v3.0（GPL-3.0）
+	上游：https://gitee.com/sutoliu/AppOptR
+
+	本模块分发的 bin/appopt/AppOpt 与 bin/appopt/AppOpt-ebpf 为 AppOptR 的官方二进制，
+	appopt/appopt_*.conf（五档线程规则）、appopt/LICENSE-GPL3.txt 与启动/WebUI 脚本为
+	本模块在 AppOptR 规则语义上的二次封装；GPL-3.0 许可证全文见 appopt/LICENSE-GPL3.txt，
+	对应源码见上游仓库（AppOpt、AppOpt-ebpf）。
+
+	线程规则中部分线程名与核心策略参考了社区公开的线程调度方案；
+	本模块自身脚本与 WebUI 代码以仓库根目录 LICENSE 为准。

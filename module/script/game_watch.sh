@@ -17,6 +17,7 @@ RUNTIME=/data/adb/nanhe_ovo
 USER_PATH=/sdcard/Android/yc/uperf
 RULES=$USER_PATH/perapp_powermode.txt
 GAME_LIST=$MODDIR/game.list
+CUSTOM_LIST=$USER_PATH/custom_games.list
 PIDFILE=$RUNTIME/game_watch.pid
 LOGFILE=$RUNTIME/game_watch.log
 MODE_FILE=$USER_PATH/cur_powermode.txt
@@ -25,8 +26,6 @@ MANUAL_FILE=$RUNTIME/manual_mode
 AUTO_LEVEL_FILE=$RUNTIME/auto_level
 CPU_TIMES=$RUNTIME/.cpu_times
 CPU_POLICY=$MODDIR/script/cpu_policy.sh
-
-. "$MODDIR/script/libthread.sh"
 
 gw_log() {
     [ -d "$RUNTIME" ] || return 0
@@ -60,9 +59,15 @@ auto_enabled() {
     case "$AF" in off) return 1;; *) return 0;; esac
 }
 
+# 游戏判定：内置 game.list ∪ 手动添加的 custom_games.list（WebUI 应用页写入）。
 is_game() {
-    [ -f "$GAME_LIST" ] || return 1
-    awk -F'\t' -v p="$1" '!/^#/ && $1 == p { found = 1; exit } END { exit(found ? 0 : 1) }' "$GAME_LIST" 2>/dev/null
+    if [ -f "$GAME_LIST" ]; then
+        awk -F'\t' -v p="$1" '!/^#/ && $1 == p { found = 1; exit } END { exit(found ? 0 : 1) }' "$GAME_LIST" 2>/dev/null && return 0
+    fi
+    if [ -f "$CUSTOM_LIST" ] && [ ! -L "$CUSTOM_LIST" ]; then
+        awk -F'\t' -v p="$1" '!/^#/ && $1 == p { found = 1; exit } END { exit(found ? 0 : 1) }' "$CUSTOM_LIST" 2>/dev/null && return 0
+    fi
+    return 1
 }
 
 # top-app 的线程列表：cgroup v1 / cgroup v2 两种路径，取到一个就返回。
@@ -218,7 +223,7 @@ apply_mode() {
     OLD=$(read_mode)
     [ "$OLD" = "$MODE" ] && return 0
     write_mode "$MODE" || { gw_log "写入模式失败：$MODE"; return 1; }
-    # 自研策略优先：先限制每簇上限，再处理 GPU / DDR / 线程。
+    # 自研策略优先：先限制每簇上限，再处理 GPU / DDR。
     if [ -f "$CPU_POLICY" ]; then
         sh "$CPU_POLICY" apply "$MODE" >/dev/null 2>&1 ||
             gw_log "CPU 策略应用失败：$MODE"
@@ -227,10 +232,7 @@ apply_mode() {
     fi
     [ -x "$MODDIR/script/gpu_profile.sh" ] && sh "$MODDIR/script/gpu_profile.sh" "$MODE" >/dev/null 2>&1
     [ -f "$MODDIR/script/ddr_profile.sh" ] && sh "$MODDIR/script/ddr_profile.sh" "$MODE" >/dev/null 2>&1
-    if [ ! -f "$THREAD_DISABLED" ]; then
-        thread_gen_conf "$MODE" >/dev/null 2>&1 || gw_log "线程规则生成失败：$MODE"
-        thread_start >/dev/null 2>&1 || :
-    fi
+    # 线程档位由独立模块 nanhe_ovo_thread 监听 cur_powermode.txt 自行切换，这里不再处理。
     [ -f "$MODDIR/script/thermal_guard.sh" ] && sh "$MODDIR/script/thermal_guard.sh" start >/dev/null 2>&1
     gw_log "模式 $OLD -> $MODE（${REASON:-自动}；前台 ${PKG:-none}，屏幕 ${SCREEN:-未知}，负载 ${LOAD:-0}%，温度 ${TEMP:-0}℃）"
 }

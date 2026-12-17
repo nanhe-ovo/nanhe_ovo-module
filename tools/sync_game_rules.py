@@ -6,8 +6,8 @@
 做的事（幂等）：
 1. module/config/perapp_powermode.txt：名单内没有显式规则的游戏补 `包名 fast`
    （规则行必须排在 `- powersave` / `* balance` 之前）。
-2. module/appopt/appopt_<mode>.conf：名单内、且不在 thread_skip.list 的游戏，
-   按各档线程落点模板补包级块（已存在的包不动）。
+2. thread-module/appopt/appopt_<mode>.conf：名单内、且不在 thread_skip.list 的游戏，
+   按各档线程落点模板补包级块（已存在的包不动）。v1.14.0 起线程规则已迁至独立线程模块。
 
 --check 只报告缺口，不写文件；返回码 1 表示有缺口。
 """
@@ -17,6 +17,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MODULE = ROOT / "module"
+THREAD = ROOT / "thread-module"
 
 # 各档线程落点：main / gfx / render / rhi
 LAYOUT = {
@@ -41,7 +42,7 @@ def read_games():
 
 def read_skip():
     skip = set()
-    for line in (MODULE / "thread_skip.list").read_text(encoding="utf-8").splitlines():
+    for line in (THREAD / "thread_skip.list").read_text(encoding="utf-8").splitlines():
         item = line.split("#")[0].strip()
         if item:
             skip.add(item)
@@ -99,7 +100,7 @@ def sync_perapp(games, check):
 def sync_appopt(games, skip, check):
     reports = []
     for mode in MODES:
-        path = MODULE / "appopt" / f"appopt_{mode}.conf"
+        path = THREAD / "appopt" / f"appopt_{mode}.conf"
         text = path.read_text(encoding="utf-8")
         present = set(re.findall(r"^([A-Za-z0-9_.]+)=e-core,p-core \{", text, flags=re.M))
         missing = [(p, n) for p, n in games if p not in present and p not in skip]

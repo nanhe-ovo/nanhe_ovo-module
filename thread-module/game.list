@@ -1,0 +1,134 @@
+# 内置游戏名单：应用页只展示这里的游戏，并显示中文名。
+# 格式：包名<TAB>游戏名（# 开头为注释；第二列可含空格）
+# 来源：Uperf-Game-Turbo（Apache-2.0）performance 档 + 厂商商店/官方包名核对。
+# v1.13.1：按厂商联网核对应用商店/官网包名补充（腾讯、网易、米哈游、库洛、叠纸、鹰角、
+# 悠星、Nexon、B站、巨人、莉莉丝、心动、灵犀、暴雪、EA、Krafton 系等），未核实的一律不写。
+
+# ---- 腾讯 ----
+com.tencent.tmgp.sgame	王者荣耀
+com.tencent.lolm	英雄联盟手游
+com.tencent.tmgp.pubgmhd	和平精英
+com.tencent.tmgp.cf	穿越火线：枪战王者
+com.tencent.mf.uam	暗区突围
+com.tencent.tmgp.cod	使命召唤手游
+com.tencent.tmgp.dfm	三角洲行动
+com.tencent.tmgp.dfm.ce	三角洲行动（CE）
+com.tencent.tmgp.speedmobile	QQ飞车手游
+com.tencent.KiHan	火影忍者
+com.tencent.jkchess	金铲铲之战
+
+# ---- 米哈游 ----
+com.miHoYo.Yuanshen	原神
+com.miHoYo.GenshinImpact	原神（国际）
+com.miHoYo.bh3	崩坏3
+com.miHoYo.bh3.bilibili	崩坏3（B站）
+com.miHoYo.enterprise.NGHSoD	崩坏3（渠道）
+com.miHoYo.ys.bilibili	原神（B站）
+com.miHoYo.hkrpg	崩坏：星穹铁道
+com.miHoYo.Nap	绝区零
+
+# ---- 库洛 / 鹰角 / 其他二次元 ----
+com.kurogame.mingchao	鸣潮
+com.kurogame.pgr	战双帕弥什
+com.tencent.tmgp.kurogame.haru	战双帕弥什（应用宝）
+com.hypergryph.arknights	明日方舟
+com.bilibili.azurlane	碧蓝航线
+
+# ---- 网易 ----
+com.netease.party	蛋仔派对
+com.netease.nshm	逆水寒手游
+com.netease.l22	永劫无间手游
+com.netease.dwrg	第五人格
+com.netease.mrzh	明日之后
+com.netease.onmyoji	阴阳师
+com.netease.sky	光·遇
+com.netease.wotb	坦克世界闪击战
+
+# ---- 海外竞技 / 沙盒 ----
+com.tencent.ig	PUBG Mobile
+com.garena.game.kgtw	传说对决
+com.supercell.brawlstars	荒野乱斗
+com.supercell.clashofclans	部落冲突
+com.supercell.clashroyale	皇室战争
+com.dts.freefireth	Free Fire
+com.dts.freefiremax	Free Fire MAX
+com.mobile.legends	无尽对决
+com.activision.callofduty.shooter	使命召唤手游（国际）
+com.activision.callofduty.warzone	使命召唤：战区手游
+com.ea.gp.apexlegendsmobilefps	Apex 英雄手游
+com.axlebolt.standoff2	Standoff 2
+com.roblox.client	Roblox
+com.mojang.minecraftpe	我的世界
+com.pubg.imobile	BGMI
+fi.twomenandadog.zombiecatchers	僵尸捕手
+
+# ---- v1.13.1 联网核对补充（腾讯） ----
+com.tencent.tmgp.codev	无畏契约：源能行动
+com.tencent.letsgo	元梦之星
+com.tencent.tmgp.dnf	地下城与勇士：起源
+com.tencent.tmgp.nz	逆战：未来
+com.tencent.xfight	星之破晓
+com.tencent.msgame	合金弹头：觉醒
+com.tencent.pokemonunite.cn	宝可梦大集结
+com.tencent.tmgp.wuxia	天涯明月刀
+com.tencent.pcgame.wgjx	万国觉醒（应用宝）
+com.tencent.tmgp.s3.sgzzlb	三国志·战略版（腾讯渠道）
+
+# ---- v1.13.1 联网核对补充（网易） ----
+com.netease.hyxd	荒野行动
+com.netease.hyxdtw	荒野行动（台湾）
+com.netease.kolite	荒野行动（日服）
+com.netease.moba	决战！平安京
+com.netease.g78na.gb	决战平安京（国际）
+com.netease.yysls	燕云十六声
+com.netease.yyslshmt	燕云十六声（港澳台）
+com.netease.stzb.netease	率土之滨
+com.netease.my	梦幻西游手游
+com.netease.yhtj	萤火突击
+com.netease.g67	暗黑破坏神：不朽
+
+# ---- v1.13.1 联网核对补充（米哈游 / 库洛 / 叠纸 / 鹰角） ----
+com.HoYoverse.Nap	绝区零（国际）
+com.kurogame.wutheringwaves.global	鸣潮（国际）
+com.papegames.infinitynikki	无限暖暖
+com.papegames.lysk.cn	恋与深空
+com.hypergryph.endfield	明日方舟：终末地
+com.gryphline.endfield.gp	明日方舟：终末地（国际）
+
+# ---- v1.13.1 联网核对补充（悠星 / Nexon / B站 / Aniplex） ----
+com.nexon.bluearchive	碧蓝档案（国际）
+com.YostarJP.BlueArchive	碧蓝档案（日服）
+com.YoStarEN.Arknights	明日方舟（国际）
+tw.txwy.and.arknights	明日方舟（台服）
+com.bilibili.fatego	命运-冠位指定（B站）
+com.aniplex.fategrandorder	命运-冠位指定（日服）
+
+# ---- v1.13.1 联网核对补充（巨人 / 莉莉丝 / 心动 / 灵犀 / 字节） ----
+com.ztgame.bob	球球大作战
+com.lilithgames.rok.offical.cn	万国觉醒
+com.sofunny.Sausage	香肠派对
+com.GlobalSoFunny.Sausage	香肠派对（国际）
+com.aligames.sgzzlb.mi	三国志·战略版（小米渠道）
+com.hermes.j1game.aligames	星球：重启（阿里渠道）
+
+# ---- v1.13.1 联网核对补充（海外） ----
+com.blizzard.diablo.immortal	暗黑破坏神：不朽（国际）
+com.ea.gp.fifamobile	EA SPORTS FC Mobile
+com.gof.global	无尽冬日（国际）
+com.netmarble.sololv	我独自升级：ARISE
+com.stove.epic7.google	第七史诗（国际）
+com.garena.game.mbmtw	天涯明月刀 M（Garena）
+jp.pokemon.pokemonunite	宝可梦大集结（国际）
+
+# ---- v1.13.2 联网核对补充（12-13 复核：应用宝/官网/Google Play 包名） ----
+com.tencent.toaa	黎明觉醒：生机
+com.pwrd.hotta.laohu	幻塔（官服）
+com.tencent.tmgp.hotta	幻塔（应用宝）
+com.levelinfinite.hotta.gp	幻塔（国际服）
+com.sunborn.girlsfrontline.cn	少女前线（国服）
+com.sunborn.girlsfrontline.en	少女前线（国际服）
+com.bilibili.priconne	公主连结 Re:Dive（B站）
+com.tencent.tmgp.bilibili.priconne	公主连结 Re:Dive（应用宝）
+com.hermes.p6game	晶核（官服）
+com.hermes.p6game.aligames	晶核（阿里渠道）
+com.riotgames.league.wildrift	英雄联盟手游（国际服）

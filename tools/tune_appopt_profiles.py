@@ -10,7 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent / "module" / "appopt"
+ROOT = Path(__file__).resolve().parent.parent / "thread-module" / "appopt"
 
 PKG_DEFAULT = re.compile(r"(?m)^([^#=\s][^=]*)=(?:p-core,hp-core|p-core|hp-core)([ \t]*\{)?$")
 WORKER = re.compile(r"(?m)^(\s*(?:Thread-\*|Job\.worker\*|TaskGraphNP\*)=)(?:p-core,hp-core|p-core)$")

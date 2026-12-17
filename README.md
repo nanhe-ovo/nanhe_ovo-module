@@ -1,11 +1,18 @@
 # 南何ovo · 性能调度
 
-Magisk / KernelSU / APatch 通用的 Android 性能调度模块。v1.11.0 起不再内置或启动 uperf 二进制：CPU 配置继续保存在 JSON 中，构建期生成 `cpu_profiles.tsv`，运行期由自研 `cpu_policy.sh` 优先写标准 cpufreq 节点，被厂商拒绝时走 MTK PPM 兜底；线程调度仍由 AppOptR 负责。
+Magisk / KernelSU / APatch 通用的 Android 性能调度模块。v1.11.0 起不再内置或启动 uperf 二进制：CPU 配置继续保存在 JSON 中，构建期生成 `cpu_profiles.tsv`，运行期由自研 `cpu_policy.sh` 优先写标准 cpufreq 节点，被厂商拒绝时走 MTK PPM 兜底。v1.14.0 起线程引擎 AppOptR 拆为仓库内独立模块 `thread-module/`（id `nanhe_ovo_thread`），需要线程调度时另刷它的 zip。
 
-- 版本：`v1.13.1`（versionCode `202612101`）
-- 模块 id：`nanhe_ovo`
-- 刷入包：`nanhe_ovo-v1.13.1-202612101.zip`（见 Release 页）
+- 版本：`v1.14.0`（versionCode `202612171`）；独立线程模块 `nanhe_ovo_thread` `v1.0.0`（versionCode `202612171`）
+- 模块 id：`nanhe_ovo`（主模块）/ `nanhe_ovo_thread`（线程模块）
+- 刷入包：`nanhe_ovo-v1.14.0-202612171.zip`、`nanhe_ovo_thread-v1.0.0-202612171.zip`（见 Release 页）
 - 要求：**arm64** 设备；需要支持模块 WebUI 的管理器与 Root
+
+## v1.14.0 手动添加包名、线程拆为独立模块、液态玻璃底栏
+
+- **手动添加包名**：WebUI「应用」页新增输入框（包名 + 可选显示名），写入 `/sdcard/Android/yc/uperf/custom_games.list`（保持 inode + `.bak`，写后回读校验），手动添加的游戏按游戏规则参与调度并可单独绑定性能模式，列表里带「手动添加」标记与「移除」按钮；总览与列表数量同步显示。内置名单已有的包名拒绝重复添加，`*` / `-` / 非法包名一律拒绝；卸载模块时备份该名单、重装时恢复。独立线程模块的 `apps` 也会把这些手动包名标成 `custom` 并补上未安装的条目。
+- **线程引擎拆为独立模块**：`bin/appopt/`（AppOptR，GPL-3.0）、五档 `appopt_*.conf`、`thread_skip.list`、`script/libthread.sh` / `libtopo.sh` / `thread_svc.sh` 全部迁到 `thread-module/`；主模块 `service.sh` / `post-fs-data.sh` / `uninstall.sh` / `customize.sh` / `control.sh` / `game_watch.sh` 不再引用或拉起任何线程代码，WebUI 移除线程开关与线程预设，总览只显示线程模块「已安装 / 已安装（未启用）/ 未安装」。线程模块自带 `control.sh` 与独立 WebUI（线程总开关、运行状态、单应用线程预设：界面 / 游戏 / 后台 / 全核 / 不绑定），档位每 3 秒跟随主模块 `cur_powermode.txt`；首次安装自动沿用旧版主模块留下的 `/data/adb/nanhe_ovo/thread/user.conf`。构建同时产出 `nanhe_ovo_thread-v1.0.0-<BUILD>.zip`。
+- **底栏液态玻璃重写**：按用户提供的 `南何ovo-液态玻璃源码.zip`（Flutter `prism_ui`）逐段移植：`glass.js` 以 WebGL1 三段 pass 实现 `liquid_glass.frag`（圆角 SDF、bevel 折射、Vogel 圆盘磨砂、三通道色散、聚焦/非聚焦 rim 高光、暗线与端部阴影），几何取 `navigation_dock.dart` 的玻璃态布局（bar 362×62、四格 85 / 中心 49/134/220/305），档位参数取 `app/prism_glass.dart` 与 `liquid_dock.dart`。三档「关闭 / 标准 / 超清」（默认超清，`localStorage` 键 `nanhe-glass`），在「关于」页切换；超清档按下 / 拖动时出现抬起透镜胶囊并可滑动切页，弹簧用 Flutter `SpringDescription` 换算后子步积分；背景纹理为页面 DOM 的 SVG `foreignObject` 快照；WebGL 不可用时自动降级为 CSS `backdrop-filter` 玻璃。
+- **测试与门禁**：`tests/shell/thread-tests.sh` 新增独立线程模块全量后端 / 拓扑 / ACE / 保核 / 安装器测试（198 项）；主 `run-tests.sh` 改为「主模块不得携带线程引擎」门禁 + 手动添加包名 / 线程模块状态 / 玻璃 WebUI 静态断言；`tests/core.test.cjs` 覆盖主模块与线程模块两份 `core.js`；`tools/build.py` 产出三包并校验线程拆分门禁。
 
 ## v1.13.1 切档不再依赖策略配置、185Hz 与游戏名单扩充
 
@@ -49,13 +56,13 @@ REDMI K Pad / 天玑 9400 的 35m36s《三角洲行动》记录里，游戏内�
 - **温控基线重置**：模式切换时丢弃上一模式的旧上限，启动时重新应用当前模式，避免 `fast` 被旧基线夹住。
 - **WebUI**：底栏改为离底边 16px 的实色 Miuix 悬浮胶囊，当前页浅蓝高亮；移除液态玻璃、背景模糊、折射/色散/镜片滑动。页面纯本地，不联网。
 
-完整说明见 [`module/README.md`](module/README.md)，版本记录见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)，短公告见 [`docs/更新公告-v1.13.1.md`](docs/更新公告-v1.13.1.md)。
+完整说明见 [`module/README.md`](module/README.md) 与 [`thread-module/README.md`](thread-module/README.md)，版本记录见 [`docs/CHANGELOG.md`](docs/CHANGELOG.md)，短公告见 [`docs/更新公告-v1.14.0.md`](docs/更新公告-v1.14.0.md)。
 
 ## 安装
 
-1. 在管理器里刷入 `dist/nanhe_ovo-v1.13.1-202612101.zip`。
+1. 在管理器里刷入 `dist/nanhe_ovo-v1.14.0-202612171.zip`；需要线程调度时再刷 `dist/nanhe_ovo_thread-v1.0.0-202612171.zip`。
 2. 重启。
-3. KernelSU / APatch → 模块 → 南何ovo → 打开 WebUI；Magisk 可用 KsuWebUIStandalone 打开 `/data/adb/modules/nanhe_ovo/webroot/index.html`。
+3. KernelSU / APatch → 模块 → 南何ovo → 打开 WebUI；Magisk 可用 KsuWebUIStandalone 打开 `/data/adb/modules/nanhe_ovo/webroot/index.html`。线程模块在「南何ovo · 线程」卡片上打开自己的 WebUI。
 
 升级用户会备份旧 `uperf.json`，并迁移旧版分应用规则；首次进入建议查看总览页的 CPU 策略接管状态与运行日志。
 
@@ -66,9 +73,9 @@ module/                模块本体（打包内容）
 ├── cpu_profiles.tsv   构建期生成的每簇上限表
 ├── config/*.json      111 份 SoC 功耗模型与预设
 ├── script/            cpu_policy / control / game_watch / thermal_guard 等
-├── appopt/            AppOptR 规则与 GPL-3.0 许可证
-├── webroot/           Miuix WebUI
+├── webroot/           Miuix WebUI（core.js / app.js / glass.js / style.css）
 └── README.md          模块使用与边界说明
+thread-module/         独立线程模块 nanhe_ovo_thread（AppOptR、五档线程规则、独立 WebUI）
 tools/                 构建、配置生成与校验脚本
 tests/                 shell / core / 渲染回归
 docs/                  更新日志与公告
@@ -80,11 +87,12 @@ dist/                  构建产物（本地生成，不随源码提交）
 ```sh
 python3 tools/gen_cpu_profiles.py
 bash tests/shell/run-tests.sh
+bash tests/shell/thread-tests.sh
 node tests/core.test.cjs
 python3 tools/build.py
 ```
 
-`tools/build.py` 会在打包前重生成 CPU 表，并校验：表存在且模式完整、每份有 `powerModel` 的配置都有对应行、模块内不再含 `bin/uperf` 或 `libuperf.sh`、zip 包含 `cpu_policy.sh` 与 `cpu_profiles.tsv`。
+`tools/build.py` 会在打包前重生成 CPU 表，并校验：表存在且模式完整、每份有 `powerModel` 的配置都有对应行、模块内不再含 `bin/uperf` 或 `libuperf.sh`；主模块禁止携带线程引擎（AppOpt 二进制、`appopt/`、`libthread.sh` / `libtopo.sh` / `thread_svc.sh`、`thread_skip.list`）；`thread-module/` 必须含 AppOpt 二进制、五档非空线程配置、跳过名单且 `game.list` 与主模块字节一致；产出 `nanhe_ovo-v1.14.0-202612171.zip`、`nanhe_ovo_thread-v1.0.0-202612171.zip`、`nanhe_ovo-src-v1.14.0.zip` 三个包。
 
 ## 边界
 
@@ -99,7 +107,7 @@ python3 tools/build.py
 
 - 本项目代码：Apache-2.0，见 `LICENSE`。
 - Uperf-Game-Turbo 的配置数据与启动脚本骨架：Apache-2.0，声明见 `NOTICE`；当前包不再包含 uperf 可执行文件。
-- AppOptR：GPL-3.0，见 `module/appopt/LICENSE-GPL3.txt`。
+- AppOptR：GPL-3.0，见 `thread-module/appopt/LICENSE-GPL3.txt`（随独立线程模块分发）。
 - busybox：GPL-2.0，声明见 `NOTICE`。
 
 本项目为独立实现，与 Miuix、Xiaomi 无隶属或官方关系。

@@ -2,7 +2,7 @@
 schemaVersion: 1
 id: nanhe_ovo
 name: 南何ovo
-summary: 基于 Uperf-Game-Turbo 与 AppOptR 的性能调度模块：五档全局模式、分应用调度、CPU/GPU 频率区间、刷新率管理与线程绑定，配 WebUI 管理。
+summary: 基于 Uperf-Game-Turbo 功耗数据的性能调度模块：五档全局模式、分应用调度、手动添加游戏包名、CPU/GPU 频率区间与刷新率管理，配 Miuix + 液态玻璃 WebUI；线程调度由独立模块「南何ovo · 线程」提供。
 description: README.md
 license: Apache-2.0
 homepage: https://github.com/nanhe-ovo/nanhe_ovo-module

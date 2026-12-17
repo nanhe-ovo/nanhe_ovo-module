@@ -1,0 +1,6 @@
+id=nanhe_ovo_thread
+name=南何ovo · 线程
+version=v1.0.0
+versionCode=202612171
+author=南何ovo
+description=南何ovo 的独立线程调度模块（AppOptR，SutoLiu，GPL-3.0，https://gitee.com/sutoliu/AppOptR）：主模块「南何ovo」v1.14.0 起不再内置线程引擎，需要线程调度时请另刷本模块。开机按主模块写入的当前性能模式（cur_powermode.txt）自动生成并热载线程规则，之后每 3 秒跟随模式切换；按本机 CPU 拓扑把语义核展开为确定掩码，crazy 档可按开关启用 core_ctl 保核。WebUI 提供线程总开关与单应用线程预设（界面/游戏/后台/全核），三角洲行动等 ACE 反作弊游戏自动跳过线程绑定。规则与状态只写本机，不联网。需与主模块一起使用。

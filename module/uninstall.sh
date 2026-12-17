@@ -21,14 +21,20 @@ wait_until_login() {
 on_remove() {
     wait_until_login
 
-    # 分应用规则是用户资产：先备份到 /sdcard，再重建目录
+    # 分应用规则与手动游戏名单是用户资产：先备份到 /sdcard，再重建目录
     if [ -f "$USER_PATH/perapp_powermode.txt" ]; then
         cp -f "$USER_PATH/perapp_powermode.txt" /sdcard/nanhe_ovo-perapp_powermode.txt 2>/dev/null
+    fi
+    if [ -f "$USER_PATH/custom_games.list" ]; then
+        cp -f "$USER_PATH/custom_games.list" /sdcard/nanhe_ovo-custom_games.list 2>/dev/null
     fi
     rm -rf "$USER_PATH"
     mkdir -p "$USER_PATH" 2>/dev/null
     if [ -f /sdcard/nanhe_ovo-perapp_powermode.txt ]; then
         mv -f /sdcard/nanhe_ovo-perapp_powermode.txt "$USER_PATH/perapp_powermode.txt" 2>/dev/null
+    fi
+    if [ -f /sdcard/nanhe_ovo-custom_games.list ]; then
+        mv -f /sdcard/nanhe_ovo-custom_games.list "$USER_PATH/custom_games.list" 2>/dev/null
     fi
 
     # 只删除本模块写入的便携入口
@@ -60,14 +66,7 @@ on_remove() {
     [ -f "$MODDIR/script/thermal_guard.sh" ] && sh "$MODDIR/script/thermal_guard.sh" stop 2>/dev/null
     [ -f "$MODDIR/script/cpu_policy.sh" ] && sh "$MODDIR/script/cpu_policy.sh" restore 2>/dev/null
 
-    # 停止线程引擎（AppOptR，GPL-3.0）并清理 cpuset 分组与运行时数据
-    APPOpt_PID=$(pidof AppOpt 2>/dev/null)
-    case "$APPOpt_PID" in ''|*[!0-9' ']*) ;; *) kill $APPOpt_PID 2>/dev/null;; esac
-    if [ -d /dev/cpuset/nanhe_opt ]; then
-        rmdir /dev/cpuset/nanhe_opt/* 2>/dev/null
-        rmdir /dev/cpuset/nanhe_opt 2>/dev/null
-    fi
-
+    # 线程调度已拆为独立模块 nanhe_ovo_thread：它的进程/分组/运行时由它自己的卸载脚本清理。
     rm -rf /data/adb/nanhe_ovo
 }
 

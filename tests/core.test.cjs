@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const C = require(path.join(__dirname, '..', 'module', 'webroot', 'core.js'));
+const T = require(path.join(__dirname, '..', 'thread-module', 'webroot', 'core.js'));
 const plain = value => Object.fromEntries(Object.entries(value));
 
 // 命令构造
@@ -19,11 +20,38 @@ assert.strictEqual(C.command('refresh', ['60', 'off']), "sh '/data/adb/modules/n
 assert.strictEqual(C.command('refresh_manage', ['on']), "sh '/data/adb/modules/nanhe_ovo/script/control.sh' refresh_manage on");
 assert.strictEqual(C.command('refresh_manage', ['off']), "sh '/data/adb/modules/nanhe_ovo/script/control.sh' refresh_manage off");
 assert.strictEqual(C.command('deviceinfo'), "sh '/data/adb/modules/nanhe_ovo/script/control.sh' deviceinfo");
-assert.strictEqual(C.command('thread', ['on']), "sh '/data/adb/modules/nanhe_ovo/script/control.sh' thread on");
-assert.strictEqual(C.command('thread', ['off']), "sh '/data/adb/modules/nanhe_ovo/script/control.sh' thread off");
-assert.strictEqual(C.command('threadrule', ['com.example.game', 'game']), "sh '/data/adb/modules/nanhe_ovo/script/control.sh' threadrule 'com.example.game' 'game'");
-assert.strictEqual(C.command('threadrule', ['com.example.game', 'delete']), "sh '/data/adb/modules/nanhe_ovo/script/control.sh' threadrule 'com.example.game' 'delete'");
-assert.strictEqual(C.command('threadrules'), "sh '/data/adb/modules/nanhe_ovo/script/control.sh' threadrules");
+// v1.14.0：线程命令已随线程引擎迁出主模块；主模块新增手动添加/移除包名
+assert.strictEqual(C.command('addpkg', ['com.example.myplay']), "sh '/data/adb/modules/nanhe_ovo/script/control.sh' addpkg 'com.example.myplay'");
+assert.strictEqual(C.command('addpkg', ['com.example.myplay', '我的游戏']), "sh '/data/adb/modules/nanhe_ovo/script/control.sh' addpkg 'com.example.myplay' '我的游戏'");
+assert.strictEqual(C.command('addpkg', ['com.example.myplay', "a'b"]).indexOf("'a'\\''b'") > 0, true);
+assert.strictEqual(C.command('addpkg', ['com.example.myplay', ' 多行\n名字\t']), "sh '/data/adb/modules/nanhe_ovo/script/control.sh' addpkg 'com.example.myplay' '多行 名字'");
+assert.strictEqual(C.command('delpkg', ['com.example.myplay']), "sh '/data/adb/modules/nanhe_ovo/script/control.sh' delpkg 'com.example.myplay'");
+for (const bad of ['', '*', '-', 'nodot', 'com..x', 'com.x;reboot', 'com.$(id)']) {
+  assert.throws(() => C.command('addpkg', [bad]), /拒绝/);
+  assert.throws(() => C.command('delpkg', [bad]), /拒绝/);
+}
+assert.throws(() => C.command('addpkg', []), /拒绝/);
+assert.throws(() => C.command('addpkg', ['com.a.b', 'x', 'y']), /拒绝/);
+assert.throws(() => C.command('delpkg', ['com.a.b', 'x']), /拒绝/);
+assert.strictEqual(C.command.length, 2);
+for (const gone of ['thread', 'threadrule', 'threadrules']) {
+  assert.throws(() => C.command(gone, gone === 'threadrule' ? ['com.a.b', 'game'] : gone === 'thread' ? ['on'] : []), /拒绝/);
+}
+assert.strictEqual(Object.prototype.hasOwnProperty.call(C, 'parseThreadRules'), false);
+// 独立线程模块 core.js：指向自己的 control.sh
+assert.strictEqual(T.CONTROL, '/data/adb/modules/nanhe_ovo_thread/script/control.sh');
+assert.strictEqual(T.command('status'), "sh '/data/adb/modules/nanhe_ovo_thread/script/control.sh' status");
+assert.strictEqual(T.command('thread', ['on']), "sh '/data/adb/modules/nanhe_ovo_thread/script/control.sh' thread on");
+assert.strictEqual(T.command('thread', ['off']), "sh '/data/adb/modules/nanhe_ovo_thread/script/control.sh' thread off");
+assert.strictEqual(T.command('threadrule', ['com.example.game', 'game']), "sh '/data/adb/modules/nanhe_ovo_thread/script/control.sh' threadrule 'com.example.game' game");
+assert.strictEqual(T.command('threadrule', ['com.example.game', 'delete']), "sh '/data/adb/modules/nanhe_ovo_thread/script/control.sh' threadrule 'com.example.game' delete");
+assert.strictEqual(T.command('threadrules'), "sh '/data/adb/modules/nanhe_ovo_thread/script/control.sh' threadrules");
+assert.strictEqual(T.command('apps'), "sh '/data/adb/modules/nanhe_ovo_thread/script/control.sh' apps");
+for (const fn of [
+  () => T.command('cmd', ['x']) || T.command('addpkg', ['com.a.b']), () => T.command('thread', ['maybe']), () => T.command('threadrule', ['bad pkg', 'game']),
+  () => T.command('threadrule', ['com.example.game', 'turbo']), () => T.command('threadrule', ['*', 'game']), () => T.command('threadrule', ['-', 'delete']),
+  () => T.command('status', ['extra']), () => T.command('mode', ['fast']), () => T.command('unknown'),
+]) assert.throws(fn, /拒绝/);
 
 // 参数拒绝：注入、越权、越界
 const rejects = [
@@ -45,8 +73,7 @@ const rejects = [
   () => C.command('refresh', ['120']),
   () => C.command('refresh_manage', ['maybe']),
   () => C.command('thread', ['maybe']),
-  () => C.command('threadrule', ['bad pkg', 'game']),
-  () => C.command('threadrule', ['com.example.game', 'turbo']),
+  () => C.command('threadrule', ['com.example.game', 'game']),
   () => C.command('unknown'),
 ];
 for (const fn of rejects) assert.throws(fn, /拒绝|不能高于/);
@@ -114,22 +141,32 @@ assert.deepStrictEqual(plain(C.parseRules('# c\n* balance\n- powersave\ncom.exam
 });
 assert.deepStrictEqual(plain(C.parseRules('com.x$(id) balance\ncom.ok.app fast')), { 'com.ok.app': 'fast' });
 
-// 线程规则：只有块头注释被解析，包名/预设都要过白名单；规则块体不影响映射
-assert.deepStrictEqual(plain(C.parseThreadRules(
+// 线程规则（独立线程模块 core.js）：只有块头注释被解析，包名/预设都要过白名单；规则块体不影响映射
+assert.deepStrictEqual(plain(T.parseThreadRules(
   '# nanhe_threadrule pkg=com.example.game preset=game\n' +
   'com.example.game=p-core {\n\tUnityMain=hp-core\n}\n' +
   '# nanhe_threadrule pkg=com.example.reader preset=ui\n' +
   'com.example.reader=e-core,p-core {\n\tRenderThread=hp-core\n}\n' +
   '# nanhe_threadrule pkg=bad pkg preset=game\n'
 )), { 'com.example.game': 'game', 'com.example.reader': 'ui' });
-assert.deepStrictEqual(plain(C.parseThreadRules('')), {});
+assert.deepStrictEqual(plain(T.parseThreadRules('')), {});
+const tstat = T.parseStatus('info\tversion\tv1.0.0\ninfo\tthread\t运行中\ninfo\tengine\tAppOptR\nok\tstatus\n');
+assert.strictEqual(tstat.info.thread, '运行中');
+assert.strictEqual(tstat.info.engine, 'AppOptR');
+const tapps = {};
+T.parseApps('com.x\tX\tcustom\ncom.y\tY\tgame\ncom.z\t\tapp\nbad pkg\tB\tapp').forEach(a => { tapps[a.pkg] = a; });
+assert.deepStrictEqual(tapps, {
+  'com.y': { pkg: 'com.y', name: 'Y', game: true, custom: false },
+  'com.x': { pkg: 'com.x', name: 'X', game: true, custom: true },
+  'com.z': { pkg: 'com.z', name: 'com.z', game: false, custom: false },
+});
 assert.deepStrictEqual(C.parseApps('com.b.app\ncom.a.app\ncom.a.app\njunk\n'), [
-  { pkg: 'com.a.app', name: 'com.a.app', game: false },
-  { pkg: 'com.b.app', name: 'com.b.app', game: false },
+  { pkg: 'com.a.app', name: 'com.a.app', game: false, custom: false },
+  { pkg: 'com.b.app', name: 'com.b.app', game: false, custom: false },
 ]);
 assert.deepStrictEqual(C.parseApps('com.a.app\tgame\ncom.b.app'), [
-  { pkg: 'com.a.app', name: 'com.a.app', game: true },
-  { pkg: 'com.b.app', name: 'com.b.app', game: false },
+  { pkg: 'com.a.app', name: 'com.a.app', game: true, custom: false },
+  { pkg: 'com.b.app', name: 'com.b.app', game: false, custom: false },
 ]);
 // 三列：包名 / 中文名 / game 标记；名称含空格时只按制表符分列
 assert.deepStrictEqual(C.parseApps(
@@ -137,13 +174,24 @@ assert.deepStrictEqual(C.parseApps(
   'com.miHoYo.bh3\t崩坏 3\tgame\n' +
   'com.example.reader\t示例阅读\tapp\n'
 ), [
-  { pkg: 'com.miHoYo.bh3', name: '崩坏 3', game: true },
-  { pkg: 'com.tencent.tmgp.sgame', name: '王者荣耀', game: true },
-  { pkg: 'com.example.reader', name: '示例阅读', game: false },
+  { pkg: 'com.miHoYo.bh3', name: '崩坏 3', game: true, custom: false },
+  { pkg: 'com.tencent.tmgp.sgame', name: '王者荣耀', game: true, custom: false },
+  { pkg: 'com.example.reader', name: '示例阅读', game: false, custom: false },
 ]);
 // 缺名称列时回退包名
 assert.deepStrictEqual(C.parseApps('com.a.app\t\tgame'), [
-  { pkg: 'com.a.app', name: 'com.a.app', game: true },
+  { pkg: 'com.a.app', name: 'com.a.app', game: true, custom: false },
+]);
+// 三列手动添加：custom 同时按游戏规则处理，可排序在游戏之后、普通应用之前
+assert.deepStrictEqual(C.parseApps(
+  'com.z.app\tZ 应用\tapp\ncom.c.play\t手动游戏\tcustom\ncom.g.game\t内置游戏\tgame\n'
+), [
+  { pkg: 'com.g.game', name: '内置游戏', game: true, custom: false },
+  { pkg: 'com.c.play', name: '手动游戏', game: true, custom: true },
+  { pkg: 'com.z.app', name: 'Z 应用', game: false, custom: false },
+]);
+assert.deepStrictEqual(C.parseApps('com.c.play\tmanual\tcustom'), [
+  { pkg: 'com.c.play', name: 'manual', game: true, custom: true },
 ]);
 
 // 频率换算与区间校验

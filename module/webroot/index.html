@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="core.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="glass.js" defer></script>
 </head>
 <body>
   <div class="app-shell">
@@ -41,7 +42,6 @@
         <p class="list-note" id="config-note" hidden></p>
         <div class="switch-row"><div><h2>自动调频</h2><p>默认开启：亮屏非游戏默认性能档，CPU 负载连续两拍 ≥70% 升极速，≥88℃ 封顶性能，≥95℃ 降均衡，确认灭屏 12 秒后才省电。手动点选上方模式会锁定档位并自动关闭本开关。</p></div><button id="auto-switch" class="switch" type="button" role="switch" aria-checked="false" aria-label="自动调频开关" disabled></button></div>
         <div class="switch-row"><div><h2>系统调优</h2><p>开机会压掉厂商调度与温控进程；关闭后仍会应用自研 CPU 策略。改动下次开机生效。</p></div><button id="tune-switch" class="switch" type="button" role="switch" aria-checked="false" aria-label="系统调优开关" disabled></button></div>
-        <div class="switch-row"><div><h2>线程调度</h2><p>AppOptR 线程引擎（SutoLiu，GPL-3.0）：档位跟随性能模式自动切换，应用页可为单个应用绑定线程预设。省电档收紧大核使用，超频档保核并固定渲染线程。</p></div><button id="thread-switch" class="switch" type="button" role="switch" aria-checked="false" aria-label="线程调度开关" disabled></button></div>
         <div class="section-title"><h2>运行快照</h2><a href="#frequency">管理频率 ↗</a></div>
         <div id="device-summary" class="summary-grid"></div>
         <p class="footnote">频率设置只作用于内核节点，不提供开机持久化。</p>
@@ -65,9 +65,18 @@
 
       <section id="page-apps" class="page" aria-label="应用调度策略" hidden>
         <article class="card"><div class="section-title inside"><h2>特殊场景</h2><span>分应用规则</span></div><p class="muted">默认规则 * 与熄屏规则 - 各自独立可编辑。</p><div id="special-rules"></div></article>
+        <article class="card pkg-card">
+          <div class="section-title inside"><h2>手动添加包名</h2><span>写入 custom_games.list</span></div>
+          <p class="list-note">内置游戏名单（94 款）没有收录的游戏，可以在这里填包名直接加入游戏名单：加入后按游戏处理，可在下方单独绑定调度策略，随时「移出名单」。包名只需是完整包名（如 com.example.game），不要求已安装。</p>
+          <div class="pkg-form">
+            <input id="pkg-input" type="text" inputmode="latin" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="例如 com.a.b" aria-label="要添加的包名" maxlength="255">
+            <input id="pkg-name" type="text" autocomplete="off" placeholder="显示名称（可选）" aria-label="显示名称（可选）" maxlength="32">
+            <button id="pkg-add" class="primary-button" type="button" disabled>添加到游戏名单</button>
+          </div>
+        </article>
         <div class="section-title"><h2>游戏调度策略</h2><span id="app-count">0 款游戏</span></div>
         <label class="search-field"><span aria-hidden="true">⌕</span><input id="app-search" type="search" placeholder="搜索游戏名或包名" autocomplete="off" aria-label="搜索游戏名或包名"></label>
-        <p class="list-note">这里只列出 game.list 内的游戏，其余应用跟随默认规则；保存只改动所选游戏。线程预设由 AppOptR 引擎实时生效，调度策略由自研 cpu_policy 在前台切换时应用。三角洲行动等 ACE 反作弊游戏不写 cpuset/线程亲和性，保存时会提示跳过原因。</p>
+        <p class="list-note">这里只列出游戏：内置 game.list 收录的游戏，以及上方手动添加的包名（标有「手动添加」），其余应用跟随默认规则；保存只改动所选游戏。调度策略由自研 cpu_policy 在前台切换时应用；线程调度已拆为独立模块「南何ovo · 线程」（AppOptR）。三角洲行动默认 crazy，并在激活 crazy 时自行处理 ACE 兼容。</p>
         <div id="app-list" class="app-list"></div>
       </section>
 
@@ -76,6 +85,16 @@
         <article class="card update-card">
           <div class="section-title inside"><h2>版本更新</h2><span class="pill">管理器推送</span></div>
           <p class="list-note">更新由 KernelSU / APatch 等管理器的模块仓库统一提示：在管理器模块页查看新版本并安装，本面板内不联网检查、不下载更新包。</p>
+        </article>
+        <article class="card glass-card">
+          <div class="section-title inside"><h2>底栏玻璃质感</h2><span id="glass-current" class="pill">超清</span></div>
+          <p class="list-note">底栏液态玻璃移植自「南何ovo」音乐 App 的 prism_ui 着色器（<code>liquid_glass.frag</code>）与 <code>dockGlassStyle</code> 参数：圆角 SDF 法线驱动的边缘折射、色散、磨砂采样、边缘暗线与 rim 高光，并随主题切换明暗参数。</p>
+          <div id="glass-quality" class="segmented" role="group" aria-label="底栏玻璃质感">
+            <button type="button" data-glass="off" aria-pressed="false">关闭</button>
+            <button type="button" data-glass="standard" aria-pressed="false">标准</button>
+            <button type="button" data-glass="ultra" aria-pressed="false">超清</button>
+          </div>
+          <p class="list-note" id="glass-note">关闭：底栏用实色胶囊，最省电。标准：磨砂玻璃（blur 14、saturation 1.8/1.9、rim 0.32）。超清：通透液态玻璃（refraction 60、bevel 20、dispersion 2.4、blur 0），滑块与胶囊全透明，保留边缘折射、色散与高光。</p>
         </article>
         <div class="section-title"><h2>机型与系统</h2><span>只读采集</span></div>
         <div id="device-info" class="device-info"></div>
@@ -90,13 +109,13 @@
         </article>
         <article class="card prose">
           <h2>熟悉的亲和感，独立的设计</h2>
-          <p>采用 Miuix 观感的浅灰底、纯白大圆角卡片、绿色状态卡与底部实色悬浮胶囊导航；不再使用液态玻璃、背景模糊或折射层。这是独立实现的 HTML / CSS / JavaScript 页面，<strong>并非原生 Miuix</strong>，与 Miuix、Xiaomi 无隶属或官方关系。</p>
-          <h2>底栏设计</h2>
-          <p>底栏是离底边 14px 的实色悬浮胶囊：纯白（深色为主题卡片色）、大圆角、极轻投影，当前页用浅蓝色胶囊高亮。没有 <code>backdrop-filter</code>、折射带、色散或镜片滑动，滚动时也不做玻璃形变；视觉层级完全交给 Miuix 的实色卡片与留白。</p>
+          <p>采用 Miuix 观感的浅灰底、纯白大圆角卡片、绿色状态卡；底部导航是一枚离底边 16px 的悬浮胶囊，v1.14.0 起按「关闭 / 标准 / 超清」三档渲染液态玻璃。这是独立实现的 HTML / CSS / JavaScript 页面，<strong>并非原生 Miuix</strong>，与 Miuix、Xiaomi 无隶属或官方关系。</p>
+          <h2>底栏设计（液态玻璃）</h2>
+          <p>底栏按 <strong>南何ovo 音乐 App 的 prism_ui 液态玻璃源码</strong>重写：WebGL 片段着色器移植 <code>shaders/liquid_glass.frag</code> 的核心管线（圆角矩形 SDF + 法线 → bevel 折射位移 → 色散分通道采样 → 饱和度/亮度 → 端部压暗 → 着色蒙版 → rim 高光带与尾迹 → 边缘暗线），明暗与三档参数来自 <code>dockGlassStyle(brightness, ultra)</code>；<code>blur 14</code> 的磨砂用系统合成器 <code>backdrop-filter</code> 完成，超清档 blur=0 完全由着色器折射/色散呈现，选中项是负折射的凸透镜胶囊。不支持 WebGL 时自动退回纯 CSS 玻璃/实色胶囊。</p>
           <h2>配置与脚本来源</h2>
           <p>CPU 功耗模型与部分启动脚本骨架来自 <strong>Uperf-Game-Turbo</strong>（作者 Matt Yang / 吟惋兮，Apache-2.0）；v1.11.0 起不再内置或启动 uperf 二进制，仅保留 JSON 配置与许可声明。模块内的 <code>LICENSE</code> 与 <code>NOTICE</code> 保留了原始声明。</p>
-          <h2>线程引擎来源</h2>
-          <p>线程调度引擎来自 <strong>AppOptR</strong>（作者 SutoLiu，GPL-3.0）：按本机拓扑实时解析 e-core / p-core / hp-core 语义核，进程创建与线程改名即时生效，内核无 BTF 时自动回退轮询模式。出处：<a href="https://gitee.com/sutoliu/AppOptR" target="_blank" rel="noopener noreferrer">gitee.com/sutoliu/AppOptR ↗</a>，GPL-3.0 许可证文本随模块分发（<code>appopt/LICENSE-GPL3.txt</code>）。</p>
+          <h2>线程引擎已拆为独立模块</h2>
+          <p>v1.14.0 起本模块不再内置线程引擎，改为单独刷入的 <strong>「南何ovo · 线程」</strong>（id <code>nanhe_ovo_thread</code>）：它仍是 <strong>AppOptR</strong>（作者 SutoLiu，GPL-3.0，<a href="https://gitee.com/sutoliu/AppOptR" target="_blank" rel="noopener noreferrer">gitee.com/sutoliu/AppOptR ↗</a>），开机按本模块写入的当前性能模式（<code>cur_powermode.txt</code>）生成并热载线程规则，每 3 秒跟随模式切换，并提供自己的 WebUI（总开关与单应用线程预设）。上面「运行状态」里的「线程模块」会显示它是否已安装。</p>
           <h2>本项目</h2>
           <p>源码发布在 <a href="https://github.com/nanhe-ovo/nanhe_ovo-module" target="_blank" rel="noopener noreferrer">github.com/nanhe-ovo/nanhe_ovo-module ↗</a>；版本更新由管理器模块仓库统一推送。</p>
           <h2>管理器与权限</h2>
@@ -109,6 +128,7 @@
       </section>
     </main>
     <nav class="bottom-nav" aria-label="主导航">
+      <canvas id="dock-glass" class="dock-glass" aria-hidden="true"></canvas>
       <a href="#overview" data-page="overview" aria-current="page"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.6 12 3.8l8.5 6.8"/><path d="M5.6 9.4V20h12.8V9.4"/><path d="M10 20v-5.2h4V20"/></svg></span>总览</a>
       <a href="#frequency" data-page="frequency"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 14.5c2.4-6.6 4.6 6.6 7-1.5 1.4-4.8 3.2-6 4.6-3.6 1.2 2 2.6 2.7 6.4 1.6"/></svg></span>频率</a>
       <a href="#apps" data-page="apps"><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg></span>应用</a>

@@ -100,5 +100,17 @@ com.stove.epic7.google fast
 com.garena.game.mbmtw fast
 jp.pokemon.pokemonunite fast
 
+com.tencent.toaa fast
+com.pwrd.hotta.laohu fast
+com.tencent.tmgp.hotta fast
+com.levelinfinite.hotta.gp fast
+com.sunborn.girlsfrontline.cn fast
+com.sunborn.girlsfrontline.en fast
+com.bilibili.priconne fast
+com.tencent.tmgp.bilibili.priconne fast
+com.hermes.p6game fast
+com.hermes.p6game.aligames fast
+com.riotgames.league.wildrift fast
+
 - powersave
 * balance
